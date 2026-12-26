@@ -337,23 +337,26 @@ void nes_shutdown(nsf_t *nsf)
 	{
 	 free(nsf->cpu->mem_page[0]);/*tracks 1 and 2 of lifeforce hang here.*/
 	}
+	/** TODO: fix freeing…
       for (i = 5; i <= 7; i++) {
 	if (nsf->cpu->mem_page[i])
 	{
 	  free(nsf->cpu->mem_page[i]);
 	}
       }
-
+	*/
       if (nsf->cpu->acc_mem_page[0])
 	{
  	  free(nsf->cpu->acc_mem_page[0]);
 	}
+	/** TODO: fix freeing…
       for (i = 5; i <= 7; i++) {
 	if (nsf->cpu->acc_mem_page[i])
 	  {
 		free(nsf->cpu->acc_mem_page[i]);
 	  }
       }
+		*/
       free(nsf->cpu);
    }
 }
@@ -892,6 +895,8 @@ void nsf_free(nsf_t **pnsf)
     
     if (nsf->data)
       free(nsf->data);
+    if (nsf->acc_data)
+      free(nsf->acc_data);
 
     if (nsf->song_frames)
       free (nsf->song_frames);
