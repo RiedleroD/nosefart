@@ -8,7 +8,7 @@ pub fn build(b: *std.Build) void {
     const translate_c = b.dependency("translate_c", .{});
 
     const libnosefart = buildLibnosefart(b, target, optimize);
-    const trans_nsfinfo: Translator = .init(translate_c, .{
+    const trans_nosefart: Translator = .init(translate_c, .{
         .c_source_file = b.path("src/linux/main_linux.c"),
         .target = target,
         .optimize = optimize,
@@ -21,7 +21,22 @@ pub fn build(b: *std.Build) void {
         },
         .default_init = true,
     });
-    trans_nsfinfo.linkLibrary(libnosefart);
+    const trans_libnosefart: Translator = .init(translate_c, .{
+        .c_source_file = b.path("src/linux/libnosefart.c"),
+        .target = target,
+        .optimize = optimize,
+        .pub_static = true,
+        .extra_args = &.{
+            "-DNSF_PLAYER",
+        },
+        .link_system_libs = &.{
+            .{ .name = "SDL2" },
+            .{ .name = "m" },
+        },
+        .default_init = true,
+    });
+    trans_nosefart.linkLibrary(libnosefart);
+    trans_libnosefart.linkLibrary(libnosefart);
 
     // Here we define an executable. An executable needs to have a root module
     // which needs to expose a `main` function. While we could add a main function
@@ -41,7 +56,7 @@ pub fn build(b: *std.Build) void {
     // don't need and to put everything under a single module.
     const exe = b.addExecutable(.{
         .name = "nosefart",
-        .root_module = trans_nsfinfo.mod,
+        .root_module = trans_nosefart.mod,
     });
 
     // This declares intent for the executable to be installed into the
@@ -73,6 +88,21 @@ pub fn build(b: *std.Build) void {
     // This allows the user to pass arguments to the application in the build
     // command itself, like this: `zig build run -- arg1 arg2 etc`
     run_cmd.addPassthruArgs();
+
+    const test_module = b.createModule(.{
+        .root_source_file = b.path("test/test.zig"),
+        .target = b.graph.host,
+    });
+    test_module.addImport("nosefart", trans_libnosefart.mod);
+
+    const test_exe = b.addTest(.{
+        .name = "unit_tests",
+        .root_module = test_module,
+    });
+    const test_cmd = b.addRunArtifact(test_exe);
+    const test_step = b.step("test", "Run unit tests");
+    test_step.dependOn(&test_cmd.step);
+    test_cmd.enableProtocolMode();
 }
 
 fn buildLibnosefart(

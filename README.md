@@ -30,6 +30,14 @@ Options:
 
 Nosefart uses SDL2, so make sure you have that.
 
+## Testing
+
+A rudimentary test system is being worked on atm - to run tests you currently should run:
+
+`zig build test --summary new`
+
+This is part of a larger effort to modernize the codebase.
+
 ## Credits
 
 - Matthew Conte wrote the sound core and the original Linux and DOS programs.
