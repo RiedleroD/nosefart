@@ -1022,7 +1022,7 @@ void apu_process(void *buffer, int num_samples)
       }
 
       /* little extra kick for the kids */
-      accum <<= 1;
+      accum *= 2;
 
       /* prevent clipping */
       if (accum > 0x7FFF)
