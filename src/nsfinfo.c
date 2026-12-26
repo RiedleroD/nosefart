@@ -173,7 +173,8 @@ playback_time_t* nsf_calc_time(int track, nsf_t* nsf, unsigned int frame_frag) {
 
         for(int a = 0; a < NES6502_NUMBANKS; a++) {
           //msg("max_access[%d] = %d\n", a, max_access[a]);
-          memset(acc_nes6502_banks[a], 0, max_access[a]);
+          if (acc_nes6502_banks[a] != 0)
+            memset(acc_nes6502_banks[a], 0, max_access[a]);
           max_access[a] = 0;
         }
         //msg("starting next round\n");
