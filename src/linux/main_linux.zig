@@ -192,4 +192,9 @@ pub fn main(init: std.process.Init) !void {
 	}
 	
 	try printWarranty(stdout);
+	
+	if (filename == null) {
+		try printHelp(stdout);
+		return;
+	}
 }
