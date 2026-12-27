@@ -52,6 +52,12 @@ pub fn printHelp(stdout: *std.Io.Writer) !void {
 	try stdout.flush();
 }
 
+pub fn printWarranty(stdout: *std.Io.Writer) !void {
+	try stdout.print("\nThis software comes with absolutely no warranty. ", .{});
+	try stdout.print("You may redistribute this\nprogram under the terms of the GPL. ", .{});
+	try stdout.print("(See the file COPYING in the source tree.)\n\n", .{});
+}
+
 pub fn main(init: std.process.Init) !void {
 	// stdout prep
 	var stdout_buffer: [1024]u8 = undefined;
@@ -184,4 +190,6 @@ pub fn main(init: std.process.Init) !void {
 			std.debug.print("reading file {s}\n", .{filename.?});
 		}
 	}
+	
+	try printWarranty(stdout);
 }
