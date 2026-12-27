@@ -58,6 +58,44 @@ pub fn printWarranty(stdout: *std.Io.Writer) !void {
 	try stdout.print("(See the file COPYING in the source tree.)\n\n", .{});
 }
 
+/// display info about an NSF file
+pub fn nsf_printInfo(stdout: *std.Io.Writer, nsf: [*c]nosefart.struct_nsf_s) !void {
+	try stdout.print(
+		\\NSF Information:
+		\\Song name:       {s}
+		\\Artist:          {s}
+		\\Copyright:       {s}
+		\\Number of Songs: {d}
+		\\
+		\\
+		, .{
+			nsf.*.song_name,
+			nsf.*.artist_name,
+			nsf.*.copyright,
+			nsf.*.num_songs,
+		}
+	);
+}
+
+pub fn nsf_displaysonglengths(stdout: *std.Io.Writer, nsf: [*c]nosefart.struct_nsf_s) !void {
+	try stdout.print("Approximated Song Lengths:\n", .{});
+	try stdout.print("intro frames / seconds | loop frames / seconds\n", .{});
+	try stdout.flush();
+	
+	var i: c_int = 1;
+	while (i <= nsf.*.num_songs): (i += 1) {
+		const times = nosefart.nsf_calc_time(i, nsf, 0);
+		
+		try stdout.print("{d:12} {d:9.2} | {d:11} {d:9.2}\n", .{
+			times.*.intro_frames,
+			times.*.intro_seconds,
+			times.*.loop_frames,
+			times.*.loop_seconds,
+		});
+		try stdout.flush(); // this can take a while, so we flush each iteration
+	}
+}
+
 pub fn main(init: std.process.Init) !void {
 	// stdout prep
 	var stdout_buffer: [1024]u8 = undefined;
@@ -88,7 +126,7 @@ pub fn main(init: std.process.Init) !void {
 	var freq: u32 = 441000;
 	var bits: u8 = 8;
 	var speed_multiplier: f32 = 1;
-	var justdisplayinfo: u8 = 0;
+	var just_print_info: u8 = 0;
 	var limit_time: u32 = 0;
 	var doautocalc: bool = false;
 	var limit_frames: u32 = 0;
@@ -152,8 +190,8 @@ pub fn main(init: std.process.Init) !void {
 				std.debug.print("set speed to {d}\n", .{speed_multiplier});
 			},
 			'i' => {
-				justdisplayinfo += 1;
-				std.debug.print("only display info ({d})\n", .{justdisplayinfo});
+				just_print_info += 1;
+				std.debug.print("only print info ({d})\n", .{just_print_info});
 			},
 			'l' => {
 				limit_time = try std.fmt.parseInt(u32, arg.value.?, 10);
@@ -201,6 +239,16 @@ pub fn main(init: std.process.Init) !void {
 		
 		if (nsf == null) {
 			return error.unableToLoadNSF;
+		}
+		
+		if (just_print_info > 0) {
+			try nsf_printInfo(stdout, nsf);
+			
+			if (just_print_info > 1) {
+				try nsf_displaysonglengths(stdout, nsf);
+			}
+			
+			return;
 		}
 		
 		if (doautocalc) {
