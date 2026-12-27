@@ -208,6 +208,13 @@ pub fn main(init: std.process.Init) !void {
 				return error.unableTAutocalcPlayback;
 			}
 			limit_frames = playback_time.*.intro_frames + reps * playback_time.*.loop_frames;
+			std.debug.print("autocalc: limiting to {d} frames", .{limit_frames});
+		}
+		
+		nsf.*.playback_rate *= speed_multiplier;
+		
+		if (limit_time != 0) {
+			limit_frames = limit_time * nsf.*.playback_rate;
 		}
 		
 	} else {
