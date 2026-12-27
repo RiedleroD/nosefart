@@ -193,7 +193,11 @@ pub fn main(init: std.process.Init) !void {
 	
 	try printWarranty(stdout);
 	
-	if (filename == null) {
+	if (filename) |fp| {
+		// set up NSF
+		nosefart.nsf_init();
+		_ = nosefart.nsf_load(@ptrCast(&fp), null, 0);
+	} else {
 		try printHelp(stdout);
 		return;
 	}
