@@ -87,7 +87,7 @@ pub fn main(init: std.process.Init) !void {
 	var track_set: bool = false;
 	var freq: u32 = 441000;
 	var bits: u8 = 8;
-	var speed_multiplier: f32 = 0;
+	var speed_multiplier: f32 = 1;
 	var justdisplayinfo: u8 = 0;
 	var limit_time: u32 = 0;
 	var doautocalc: bool = false;
@@ -211,7 +211,13 @@ pub fn main(init: std.process.Init) !void {
 			std.debug.print("autocalc: limiting to {d} frames", .{limit_frames});
 		}
 		
-		nsf.*.playback_rate *= speed_multiplier;
+		if (speed_multiplier != 1) {
+			if (speed_multiplier <= 0) {
+				return error.speedMustBeLargerThan0;
+			}
+			const rate: f32 = @floatFromInt(nsf.*.playback_rate);
+			nsf.*.playback_rate = @intFromFloat(rate * speed_multiplier);
+		}
 		
 		if (limit_time != 0) {
 			limit_frames = limit_time * nsf.*.playback_rate;
