@@ -361,10 +361,8 @@ void nes_shutdown(nsf_t *nsf)
    }
 }
 
-int nsf_init(void)
-{
+void nsf_init(void) {
    nes6502_init();
-   return 0;
 }
 
 /* Initialize NES CPU, hardware, etc. */

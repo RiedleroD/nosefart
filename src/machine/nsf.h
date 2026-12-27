@@ -133,7 +133,7 @@ struct nsf_loader_t {
 };
 
 /* Function prototypes */
-extern int nsf_init(void);
+extern void nsf_init(void);
 
 extern nsf_t * nsf_load_extended(struct nsf_loader_t * loader);
 extern nsf_t *nsf_load(const char *filename, void *source, int length);
