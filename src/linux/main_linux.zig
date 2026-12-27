@@ -196,7 +196,8 @@ pub fn main(init: std.process.Init) !void {
 	if (filename) |fp| {
 		// set up NSF
 		nosefart.nsf_init();
-		const nsf = nosefart.nsf_load(@ptrCast(fp), null, 0);
+		var nsf = nosefart.nsf_load(@ptrCast(fp), null, 0);
+		defer nosefart.nsf_free(@ptrCast(&nsf));
 		
 		if (nsf == null) {
 			return error.unableToLoadNSF;
