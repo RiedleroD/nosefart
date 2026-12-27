@@ -8,19 +8,6 @@ pub fn build(b: *std.Build) void {
     const translate_c = b.dependency("translate_c", .{});
 
     const libnosefart = buildLibnosefart(b, target, optimize);
-    const trans_nosefart: Translator = .init(translate_c, .{
-        .c_source_file = b.path("src/linux/main_linux.c"),
-        .target = target,
-        .optimize = optimize,
-        .extra_args = &.{
-            "-DNSF_PLAYER",
-        },
-        .link_system_libs = &.{
-            .{ .name = "SDL2" },
-            .{ .name = "m" },
-        },
-        .default_init = true,
-    });
     const trans_libnosefart: Translator = .init(translate_c, .{
         .c_source_file = b.path("src/linux/libnosefart.c"),
         .target = target,
@@ -35,28 +22,23 @@ pub fn build(b: *std.Build) void {
         },
         .default_init = true,
     });
-    trans_nosefart.linkLibrary(libnosefart);
     trans_libnosefart.linkLibrary(libnosefart);
 
-    // Here we define an executable. An executable needs to have a root module
-    // which needs to expose a `main` function. While we could add a main function
-    // to the module defined above, it's sometimes preferable to split business
-    // logic and the CLI into two separate modules.
-    //
-    // If your goal is to create a Zig library for others to use, consider if
-    // it might benefit from also exposing a CLI tool. A parser library for a
-    // data serialization format could also bundle a CLI syntax checker, for example.
-    //
-    // If instead your goal is to create an executable, consider if users might
-    // be interested in also being able to embed the core functionality of your
-    // program in their own executable in order to avoid the overhead involved in
-    // subprocessing your CLI tool.
-    //
-    // If neither case applies to you, feel free to delete the declaration you
-    // don't need and to put everything under a single module.
+    const exe_module = b.createModule(.{
+        .root_source_file = b.path("src/linux/main_linux.zig"),
+        .target = target,
+        .link_libc = true,
+    });
+	exe_module.addImport("nosefart", trans_libnosefart.mod);
+	exe_module.addImport("buildinfo", b.addModule("buildinfo", .{
+		.root_source_file = b.path("build.zig.zon"),
+	}));
+    const clap = b.dependency("clap", .{});
+    exe_module.addImport("clap", clap.module("clap"));
+
     const exe = b.addExecutable(.{
         .name = "nosefart",
-        .root_module = trans_nosefart.mod,
+        .root_module = exe_module,
     });
 
     // This declares intent for the executable to be installed into the

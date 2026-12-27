@@ -1,0 +1,182 @@
+const std = @import("std");
+const Writer = std.Io.File.Writer;
+const Clock = std.Io.Clock;
+
+const nosefart = @import("nosefart");
+const buildinfo = @import("buildinfo");
+const builtin = @import("builtin");
+
+const clap = @import("clap");
+
+// define CLI arguments
+const cliparams1 = clap.parseParamsComptime(
+	\\-h             Help
+	\\-v             Version information
+	\\
+);
+const cliparams2 = clap.parseParamsComptime(
+	\\-t    <u8>     Play track x (default: 1)
+	\\-s    <f32>    Play at x times the normal speed
+	\\-f    <u32>    Use x sampling rate (default: 44100)
+	\\-B    <u8>     Use sample size of x bits (default: 8)
+	\\-l    <u32>    Limit total playing time to x seconds (0 = unlimited)
+	\\-r    <u32>    Limit total playing time to x frames (0 = unlimited)
+	\\-b    <u32>    Skip the first x frames
+	\\-a    <u32>    Calculate song length and play x repetitions (0 = intro only)
+	\\-i             Just print file information and exit (specify twice for subsong lengths)
+	\\-1             Start with channel 1 disabled
+	\\-2             Start with channel 2 disabled
+	\\-3             Start with channel 3 disabled
+	\\-4             Start with channel 4 disabled
+	\\-5             Start with channel 5 disabled
+	\\-6             Start with channel 6 disabled
+	\\-o    <str>    Output WAV file(s) to directory x
+	\\<str>
+	\\
+);
+
+pub fn printHelp(stdout: *std.Io.Writer) !void {
+	try stdout.print("Usage: nosefart [OPTIONS] filename\nPlay an NSF (NES Sound Format) file.\n\nOptions:\n", .{});
+	try clap.help(stdout, clap.Help, &cliparams1, .{
+		.description_on_new_line = false,
+		.spacing_between_parameters = 0,
+		.description_indent = 4,
+	});
+	try stdout.printAsciiChar('\n', .{});
+	try clap.help(stdout, clap.Help, &cliparams2, .{
+		.description_on_new_line = false,
+		.spacing_between_parameters = 0,
+		.description_indent = 0,
+	});
+	try stdout.print("\n\nPlease send bug reports to dev@riedler.wien\n", .{});
+	try stdout.flush();
+}
+
+pub fn main(init: std.process.Init) !void {
+	// stdout prep
+	var stdout_buffer: [1024]u8 = undefined;
+	var stdout_writer = Writer.init(
+		std.Io.File.stdout(),
+		init.io,
+		&stdout_buffer
+	);
+	const stdout = &stdout_writer.interface;
+	
+	// argparse prep
+	var iter = try init.minimal.args.iterateAllocator(init.gpa);
+	defer iter.deinit();
+	
+	_ = iter.next(); // Skip exe argument.
+	
+	var diag = clap.Diagnostic{};
+	var parser = clap.streaming.Clap(clap.Help, std.process.Args.Iterator){
+		.params = &(cliparams1 ++ cliparams2),
+		.iter = &iter,
+		.diagnostic = &diag,
+	};
+	
+	// starting point
+	var enabled: [6]bool = @splat(true);
+	var track: u8 = 1;
+	var track_set: bool = false;
+	var freq: u32 = 441000;
+	var bits: u8 = 8;
+	var speed_multiplier: f32 = 0;
+	var justdisplayinfo: u8 = 0;
+	var limit_time: u32 = 0;
+	var doautocalc: bool = false;
+	var limit_frames: u32 = 0;
+	var starting_frame: u32 = 0;
+	var reps: u32 = 0;
+	var dumpwav: bool = false;
+	var dumpwavdir: ?[]const u8 = null;
+	
+	// argparse
+	defer stdout.flush() catch {};
+	while(parser.next() catch |err| {
+		try diag.reportToFile(init.io, .stderr(), err);
+		try printHelp(stdout);
+		return err;
+	}) |arg| {
+		switch (arg.param.names.short.?) {
+			'h' => {
+				try printHelp(stdout);
+				return;
+			},
+			'v' => {
+				try stdout.print(
+					\\nosefart -- NSF player for Linux
+					\\Version {s} Compiled with Zig {s} and {s} {d}.{d} ({s})
+					\\
+					\\NSF support by Matthew Conte. Inspired by the MSP 0.50 source release by Sevy
+					\\and Marp. Ported by Neil Stevens.  Some changes by Matthew Strait.
+					\\Cleanups and modernizations by Lisa Riedler.
+					\\
+					, .{
+						buildinfo.version,
+						builtin.zig_version_string,
+						nosefart.CC_NAME,
+						nosefart.CC_MAJOR,
+						nosefart.CC_MINOR,
+						nosefart.CC_SELFREPORT,
+					}
+				);
+				return;
+			},
+			'1'...'6' => |ch| {
+				enabled[ch - '1'] = false;
+				std.debug.print("disabled channel {c}\n", .{ch});
+			},
+			't' => {
+				track = try std.fmt.parseInt(u8, arg.value.?, 10);
+				track_set = true;
+				std.debug.print("selected track {d}\n", .{track});
+			},
+			'f' => {
+				freq = try std.fmt.parseInt(u32, arg.value.?, 10);
+				std.debug.print("set frequency to {d}\n", .{freq});
+			},
+			'B' => {
+				bits = try std.fmt.parseInt(u8, arg.value.?, 10);
+				std.debug.print("set bit depth to {d}\n", .{bits});
+			},
+			's' => {
+				speed_multiplier = try std.fmt.parseFloat(f32, arg.value.?);
+				std.debug.print("set speed to {d}\n", .{speed_multiplier});
+			},
+			'i' => {
+				justdisplayinfo += 1;
+				std.debug.print("only display info ({d})\n", .{justdisplayinfo});
+			},
+			'l' => {
+				limit_time = try std.fmt.parseInt(u32, arg.value.?, 10);
+				doautocalc = false;
+				limit_frames = 0;
+				std.debug.print("set time limit to {d}\n", .{limit_time});
+			},
+			'r' => {
+				limit_frames = try std.fmt.parseInt(u32, arg.value.?, 10);
+				doautocalc = false;
+				limit_time = 0;
+				std.debug.print("set frame limit to {d}\n", .{limit_frames});
+			},
+			'b' => {
+				starting_frame = try std.fmt.parseInt(u32, arg.value.?, 10);
+				std.debug.print("set starting frame to {d}\n", .{starting_frame});
+			},
+			'a' => {
+				reps = try std.fmt.parseInt(u32, arg.value.?, 10);
+				doautocalc = true;
+				limit_time = 0;
+				limit_frames = 0;
+				std.debug.print("set autocalc to {d} repetitions\n", .{reps});
+			},
+			'o' => {
+				dumpwav = true;
+				dumpwavdir = arg.value;
+				std.debug.print("set dumping dir to {s}\n", .{dumpwavdir.?});
+			},
+			else => unreachable,
+		}
+	}
+}
