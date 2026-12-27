@@ -90,6 +90,7 @@ pub fn main(init: std.process.Init) !void {
 	var reps: u32 = 0;
 	var dumpwav: bool = false;
 	var dumpwavdir: ?[]const u8 = null;
+	var filename: ?[]const u8 = null;
 	
 	// argparse
 	defer stdout.flush() catch {};
@@ -98,7 +99,7 @@ pub fn main(init: std.process.Init) !void {
 		try printHelp(stdout);
 		return err;
 	}) |arg| {
-		switch (arg.param.names.short.?) {
+		if (arg.param.names.short) |shortarg| switch (shortarg) {
 			'h' => {
 				try printHelp(stdout);
 				return;
@@ -177,6 +178,10 @@ pub fn main(init: std.process.Init) !void {
 				std.debug.print("set dumping dir to {s}\n", .{dumpwavdir.?});
 			},
 			else => unreachable,
+		} else {
+			// non-arg parameters are filename
+			filename = arg.value;
+			std.debug.print("reading file {s}\n", .{filename.?});
 		}
 	}
 }
