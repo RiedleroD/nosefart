@@ -1,6 +1,7 @@
 #include "config.h"
 #include "nsf.h"
 #include "types.h"
+#include "nsfinfo.h"
 #include <gnu/libc-version.h>
 
 #define CC_SELFREPORT __VERSION__

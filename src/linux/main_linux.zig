@@ -196,7 +196,16 @@ pub fn main(init: std.process.Init) !void {
 	if (filename) |fp| {
 		// set up NSF
 		nosefart.nsf_init();
-		_ = nosefart.nsf_load(@ptrCast(&fp), null, 0);
+		const nsf = nosefart.nsf_load(@ptrCast(&fp), null, 0);
+		
+		if (doautocalc) {
+			const playback_time = nosefart.nsf_calc_time(track, nsf, 0);
+			if (playback_time == null) {
+				return error.unableTAutocalcPlayback;
+			}
+			limit_frames = playback_time.*.intro_frames + reps * playback_time.*.loop_frames;
+		}
+		
 	} else {
 		try printHelp(stdout);
 		return;
