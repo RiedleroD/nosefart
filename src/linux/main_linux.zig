@@ -111,33 +111,35 @@ fn nsf_displaysonglengths(stdout: *std.Io.Writer, nsf: *nosefart.struct_nsf_s) !
 	}
 }
 
+const AudioKind = struct {
+	sample_size: u8, // in bit (currently only U8 and S16 are supported)
+	frequency: u32,
+};
 const AudioBuffer = struct {
-	sample_size: u8,
+	kind: AudioKind,
 	data_size: u32, // TODO: figure out what the hell this is
 	buffer_size: u32,
 	buffer: []u8,
 	pos: u32,
-	frequency: u32,
 	
 	pub fn destroy(self: AudioBuffer, malloc: mem.Allocator) void {
 		return malloc.free(self.buffer);
 	}
 };
-fn init_buffer(malloc: mem.Allocator, bitdepth: u8, freq: u32, nsf: [*c]nosefart.struct_nsf_s) !AudioBuffer {
-	const sampleSize = bitdepth / 8;
-	const dataSize = sampleSize * @divCeil(freq, nsf.*.playback_rate); // ???
-	const bufferSize = sampleSize * @divCeil(freq, 10); // ~100ms
+fn init_buffer(malloc: mem.Allocator, kind: AudioKind, nsf: [*c]nosefart.struct_nsf_s) !AudioBuffer {
+	const sampleSize = kind.sample_size / 8;
+	const dataSize = sampleSize * @divCeil(kind.frequency, nsf.*.playback_rate); // ???
+	const bufferSize = sampleSize * @divCeil(kind.frequency, 10); // ~100ms
 	return AudioBuffer{
-		.sample_size = sampleSize,
+		.kind = kind,
 		.data_size = dataSize,
 		.buffer_size = bufferSize,
 		.buffer = try malloc.alloc(u8, bufferSize),
 		.pos = 0,
-		.frequency = freq,
 	};
 }
 
-fn init_sdl(stderr: *std.Io.Writer, buffer: AudioBuffer) !void {
+fn init_sdl(stderr: *std.Io.Writer, kind: AudioKind) !void {
 	if(!sdl.SDL_Init(sdl.SDL_INIT_AUDIO)) {
 		try stderr.print("SDL_Init(): {s}\n", .{sdl.SDL_GetError()});
 		defer stderr.flush() catch {};
@@ -145,15 +147,15 @@ fn init_sdl(stderr: *std.Io.Writer, buffer: AudioBuffer) !void {
 	}
 	
 	const wanted = sdl.SDL_AudioSpec{
-		.format = if (buffer.sample_size == 1)
+		.format = if (kind.sample_size == 8)
 				sdl.SDL_AUDIO_U8
-			else if (buffer.sample_size == 2)
+			else if (kind.sample_size == 16)
 				sdl.SDL_AUDIO_S16
 			else {
-				try stderr.print("Bad sample depth: {d}\n", .{buffer.sample_size * 8});
+				try stderr.print("Bad sample depth: {d}\n", .{kind.sample_size});
 				return error.badSampleDepth;
 			},
-		.freq = @intCast(buffer.frequency),
+		.freq = @intCast(kind.frequency),
 		.channels = 1,
 	};
 	
@@ -206,8 +208,10 @@ pub fn main(init: std.process.Init) !void {
 	var enabled: [6]bool = @splat(true);
 	var track: u8 = 1;
 	var track_set: bool = false;
-	var freq: u32 = 441000;
-	var bits: u8 = 8;
+	var audioKind: AudioKind = .{
+		.sample_size = 8,
+		.frequency = 441000,
+	};
 	var speed_multiplier: f32 = 1;
 	var just_print_info: u8 = 0;
 	var limit_time: u32 = 0;
@@ -260,12 +264,12 @@ pub fn main(init: std.process.Init) !void {
 				std.debug.print("selected track {d}\n", .{track});
 			},
 			'f' => {
-				freq = try std.fmt.parseInt(u32, arg.value.?, 10);
-				std.debug.print("set frequency to {d}\n", .{freq});
+				audioKind.frequency = try std.fmt.parseInt(u32, arg.value.?, 10);
+				std.debug.print("set frequency to {d}\n", .{audioKind.frequency});
 			},
 			'B' => {
-				bits = try std.fmt.parseInt(u8, arg.value.?, 10);
-				std.debug.print("set bit depth to {d}\n", .{bits});
+				audioKind.sample_size = try std.fmt.parseInt(u8, arg.value.?, 10);
+				std.debug.print("set bit depth to {d}\n", .{audioKind.sample_size});
 			},
 			's' => {
 				speed_multiplier = try std.fmt.parseFloat(f32, arg.value.?);
@@ -360,10 +364,10 @@ pub fn main(init: std.process.Init) !void {
 		try printControls(stdout);
 		try nsf_printInfo(stdout, nsf);
 		
-		const buffer = try init_buffer(init.gpa, bits, freq, nsf);
+		const buffer = try init_buffer(init.gpa, audioKind, nsf);
 		defer buffer.destroy(init.gpa);
 		
-		try init_sdl(stderr, buffer);
+		try init_sdl(stderr, audioKind);
 		defer sdl.SDL_Quit();
 		
 		// TODO: playback here
