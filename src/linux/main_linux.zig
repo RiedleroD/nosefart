@@ -35,7 +35,7 @@ const cliparams2 = clap.parseParamsComptime(
 	\\
 );
 
-pub fn printHelp(stdout: *std.Io.Writer) !void {
+fn printHelp(stdout: *std.Io.Writer) !void {
 	try stdout.print("Usage: nosefart [OPTIONS] filename\nPlay an NSF (NES Sound Format) file.\n\nOptions:\n", .{});
 	try clap.help(stdout, clap.Help, &cliparams1, .{
 		.description_on_new_line = false,
@@ -52,14 +52,14 @@ pub fn printHelp(stdout: *std.Io.Writer) !void {
 	try stdout.flush();
 }
 
-pub fn printWarranty(stdout: *std.Io.Writer) !void {
+fn printWarranty(stdout: *std.Io.Writer) !void {
 	try stdout.print("\nThis software comes with absolutely no warranty. ", .{});
 	try stdout.print("You may redistribute this\nprogram under the terms of the GPL. ", .{});
 	try stdout.print("(See the file COPYING in the source tree.)\n\n", .{});
 }
 
 /// display info about an NSF file
-pub fn nsf_printInfo(stdout: *std.Io.Writer, nsf: [*c]nosefart.struct_nsf_s) !void {
+fn nsf_printInfo(stdout: *std.Io.Writer, nsf: [*c]nosefart.struct_nsf_s) !void {
 	try stdout.print(
 		\\NSF Information:
 		\\Song name:       {s}
@@ -77,7 +77,7 @@ pub fn nsf_printInfo(stdout: *std.Io.Writer, nsf: [*c]nosefart.struct_nsf_s) !vo
 	);
 }
 
-pub fn nsf_displaysonglengths(stdout: *std.Io.Writer, nsf: [*c]nosefart.struct_nsf_s) !void {
+fn nsf_displaysonglengths(stdout: *std.Io.Writer, nsf: [*c]nosefart.struct_nsf_s) !void {
 	try stdout.print("Approximated Song Lengths:\n", .{});
 	try stdout.print("intro frames / seconds | loop frames / seconds\n", .{});
 	try stdout.flush();

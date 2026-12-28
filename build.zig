@@ -16,6 +16,7 @@ pub fn build(b: *std.Build) void {
         .extra_args = &.{
             "-DNSF_PLAYER",
         },
+		.link_libc = false,
         .link_system_libs = &.{
             .{ .name = "SDL2" },
             .{ .name = "m" },
@@ -28,6 +29,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/linux/main_linux.zig"),
         .target = target,
         .link_libc = true,
+		.link_libcpp = false,
     });
 	exe_module.addImport("nosefart", trans_libnosefart.mod);
 	exe_module.addImport("buildinfo", b.addModule("buildinfo", .{
@@ -96,6 +98,7 @@ fn buildLibnosefart(
         .target = target,
         .optimize = optimize,
         .link_libc = true,
+		.link_libcpp = false,
     });
 
     const makeconf = b.addSystemCommand(&.{"make", "nsfobj/config.h"});
