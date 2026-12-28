@@ -28,8 +28,10 @@ pub fn build(b: *std.Build) void {
     const exe_module = b.createModule(.{
         .root_source_file = b.path("src/linux/main_linux.zig"),
         .target = target,
+		.optimize = optimize,
         .link_libc = true,
 		.link_libcpp = false,
+		.single_threaded = true,
     });
 	exe_module.addImport("nosefart", trans_libnosefart.mod);
 	exe_module.addImport("buildinfo", b.addModule("buildinfo", .{
@@ -76,6 +78,7 @@ pub fn build(b: *std.Build) void {
     const test_module = b.createModule(.{
         .root_source_file = b.path("test/test.zig"),
         .target = b.graph.host,
+		.optimize = optimize,
     });
     test_module.addImport("nosefart", trans_libnosefart.mod);
 
@@ -99,9 +102,33 @@ fn buildLibnosefart(
         .optimize = optimize,
         .link_libc = true,
 		.link_libcpp = false,
+		.single_threaded = true,
     });
 
     const makeconf = b.addSystemCommand(&.{"make", "nsfobj/config.h"});
+	
+	const Oalways = .{
+		"-Isrc",
+		"-Isrc/sndhrdw",
+		"-Isrc/machine",
+		"-Isrc/cpu/nes6502",
+		"-Insfobj",
+		
+		"-DNSF_PLAYER",
+		"-std=c99",
+	};
+	const Ofast = .{
+		"-O2",
+		"-fomit-frame-pointer",
+		"-ffast-math",
+		"-funroll-loops",
+	};
+	const Osmall = .{
+		"-Oz",
+		"-fomit-frame-pointer",
+		"-ffast-math",
+	};
+	const Odebug = .{};
 
     mod.addCSourceFiles(.{
         .root = b.path("src"),
@@ -119,16 +146,13 @@ fn buildLibnosefart(
             "sndhrdw/vrc7_snd.c",
             "sndhrdw/vrcvisnd.c",
         },
-        .flags = &.{
-            "-Isrc",
-            "-Isrc/sndhrdw",
-            "-Isrc/machine",
-            "-Isrc/cpu/nes6502",
-            "-Insfobj",
-
-            "-DNSF_PLAYER",
-            "-std=c99",
-        },
+        .flags = 
+			if (optimize == .fast)
+				&(Oalways ++ Ofast)
+			else if (optimize == .small)
+				&(Oalways ++ Osmall)
+			else
+				&(Oalways ++ Odebug),
     });
     const lib = b.addLibrary(.{
         .name = "nosefart",
