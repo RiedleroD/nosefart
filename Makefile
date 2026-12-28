@@ -1,6 +1,6 @@
-CC = gcc
-CFLAGS = -std=c99
-LDFLAGS = -lm -lSDL2
+CC ?= gcc
+CFLAGS := $(CFLAGS) -std=c99
+LDFLAGS := $(CFLAGS) -lm -lSDL2
 PREFIX = /usr
 WANT_DEBUG=TRUE
 
@@ -14,9 +14,10 @@ SRCDIR = src
 CFLAGS += -DNSF_PLAYER
 
 ifeq "$(WANT_DEBUG)" "TRUE"
-	CFLAGS += -ggdb
+	CFLAGS := -ggdb $(CFLAGS)
 else
-	CFLAGS += -O2 -fomit-frame-pointer -ffast-math -funroll-loops
+	CFLAGS := -O2 -fomit-frame-pointer -ffast-math -funroll-loops $(CFLAGS)
+	LDFLAGS := -O1 $(LDFLAGS)
 	DEBUG_OBJECTS =
 endif
 
