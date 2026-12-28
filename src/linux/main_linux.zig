@@ -51,7 +51,6 @@ fn printHelp(stdout: *std.Io.Writer) !void {
 		.description_indent = 0,
 	});
 	try stdout.print("\n\nPlease send bug reports to dev@riedler.wien\n", .{});
-	try stdout.flush();
 }
 
 fn printWarranty(stdout: *std.Io.Writer) !void {
@@ -187,6 +186,8 @@ pub fn main(init: std.process.Init) !void {
 		&stderr_buffer
 	);
 	const stderr = &stderr_writer.interface;
+	defer stderr.flush() catch {};
+	defer stdout.flush() catch {};
 	
 	// argparse prep
 	var iter = try init.minimal.args.iterateAllocator(init.gpa);
@@ -219,7 +220,6 @@ pub fn main(init: std.process.Init) !void {
 	var filename: ?[]const u8 = null;
 	
 	// argparse
-	defer stdout.flush() catch {};
 	while(parser.next() catch |err| {
 		try diag.reportToFile(init.io, .stderr(), err);
 		try printHelp(stdout);
