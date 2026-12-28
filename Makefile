@@ -21,6 +21,7 @@ else
 endif
 
 CFLAGS +=\
+ -Wno-date-time\
  -I$(SRCDIR)\
  -I$(SRCDIR)/linux\
  -I$(SRCDIR)/sndhrdw\
