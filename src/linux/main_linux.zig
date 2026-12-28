@@ -1,12 +1,14 @@
 const std = @import("std");
 const Writer = std.Io.File.Writer;
 const Clock = std.Io.Clock;
+const mem = std.mem;
 
 const nosefart = @import("nosefart");
 const buildinfo = @import("buildinfo");
 const builtin = @import("builtin");
 
 const clap = @import("clap");
+const sdl = @import("SDL3");
 
 // define CLI arguments
 const cliparams1 = clap.parseParamsComptime(
@@ -58,6 +60,20 @@ fn printWarranty(stdout: *std.Io.Writer) !void {
 	try stdout.print("(See the file COPYING in the source tree.)\n\n", .{});
 }
 
+fn printControls(stdout: *std.Io.Writer) !void {
+	try stdout.print(
+		\\Keys:
+		\\q:        quit
+		\\x:        play the next track
+		\\z:        play the previous track
+		\\return:   restart track
+		\\1-6       toggle channels
+		\\
+		\\
+		, .{}
+	);
+}
+
 /// display info about an NSF file
 fn nsf_printInfo(stdout: *std.Io.Writer, nsf: [*c]nosefart.struct_nsf_s) !void {
 	try stdout.print(
@@ -96,8 +112,67 @@ fn nsf_displaysonglengths(stdout: *std.Io.Writer, nsf: [*c]nosefart.struct_nsf_s
 	}
 }
 
+const AudioBuffer = struct {
+	sample_size: u8,
+	data_size: u32, // TODO: figure out what the hell this is
+	buffer_size: u32,
+	buffer: []u8,
+	pos: u32,
+	frequency: u32,
+	
+	pub fn destroy(self: AudioBuffer, malloc: mem.Allocator) void {
+		return malloc.free(self.buffer);
+	}
+};
+fn init_buffer(malloc: mem.Allocator, bitdepth: u8, freq: u32, nsf: [*c]nosefart.struct_nsf_s) !AudioBuffer {
+	const sampleSize = bitdepth / 8;
+	const dataSize = sampleSize * @divCeil(freq, nsf.*.playback_rate); // ???
+	const bufferSize = sampleSize * @divCeil(freq, 10); // ~100ms
+	return AudioBuffer{
+		.sample_size = sampleSize,
+		.data_size = dataSize,
+		.buffer_size = bufferSize,
+		.buffer = try malloc.alloc(u8, bufferSize),
+		.pos = 0,
+		.frequency = freq,
+	};
+}
+
+fn init_sdl(stderr: *std.Io.Writer, buffer: AudioBuffer) !void {
+	if(!sdl.SDL_Init(sdl.SDL_INIT_AUDIO)) {
+		try stderr.print("SDL_Init(): {s}\n", .{sdl.SDL_GetError()});
+		defer stderr.flush() catch {};
+		return error.cannotInitSDL;
+	}
+	
+	const wanted = sdl.SDL_AudioSpec{
+		.format = if (buffer.sample_size == 1)
+				sdl.SDL_AUDIO_U8
+			else if (buffer.sample_size == 2)
+				sdl.SDL_AUDIO_S16
+			else {
+				try stderr.print("Bad sample depth: {d}\n", .{buffer.sample_size * 8});
+				return error.badSampleDepth;
+			},
+		.freq = @intCast(buffer.frequency),
+		.channels = 1,
+	};
+	
+	const maybeStream = sdl.SDL_OpenAudioDeviceStream(
+		sdl.SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,
+		&wanted,
+		null,
+		null,
+	);
+	if (maybeStream) |stream|  {
+		_ = sdl.SDL_PauseAudioStreamDevice(stream);
+	} else {
+		try stderr.print("SDL_OpenAudioDeviceStream(): {s}\n", .{sdl.SDL_GetError()});
+	}
+}
+
 pub fn main(init: std.process.Init) !void {
-	// stdout prep
+	// stdout/stderr prep
 	var stdout_buffer: [1024]u8 = undefined;
 	var stdout_writer = Writer.init(
 		std.Io.File.stdout(),
@@ -105,6 +180,13 @@ pub fn main(init: std.process.Init) !void {
 		&stdout_buffer
 	);
 	const stdout = &stdout_writer.interface;
+	var stderr_buffer: [1024]u8 = undefined;
+	var stderr_writer = Writer.init(
+		std.Io.File.stderr(),
+		init.io,
+		&stderr_buffer
+	);
+	const stderr = &stderr_writer.interface;
 	
 	// argparse prep
 	var iter = try init.minimal.args.iterateAllocator(init.gpa);
@@ -272,6 +354,20 @@ pub fn main(init: std.process.Init) !void {
 			limit_frames = limit_time * nsf.*.playback_rate;
 		}
 		
+		if (dumpwav) {
+			return; // TODO: wav dumping here
+		}
+		
+		try printControls(stdout);
+		try nsf_printInfo(stdout, nsf);
+		
+		const buffer = try init_buffer(init.gpa, bits, freq, nsf);
+		defer buffer.destroy(init.gpa);
+		
+		try init_sdl(stderr, buffer);
+		defer sdl.SDL_Quit();
+		
+		// TODO: playback here
 	} else {
 		try printHelp(stdout);
 		return;

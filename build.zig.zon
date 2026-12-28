@@ -12,6 +12,10 @@
             .url = "https://github.com/Hejsil/zig-clap/archive/refs/tags/0.13.0.tar.gz",
             .hash = "clap-0.13.0-oBajB4XpAQDFFwkiIozDJLhwuw9fNbXmKCDt9auWzzWr",
         },
+        .SDL = .{
+            .url = "git+https://github.com/allyourcodebase/SDL?ref=1.0.13+3.4.18#20fa050759715e9bb4b7c017638533183ac4bdfb",
+            .hash = "sdl-1.0.13+3.4.18-i4QD0ecRqgC2w2zi7izuce6eaiJQ-5f83rTofH6_6CHK",
+        },
     },
     .paths = .{
         "build.zig",

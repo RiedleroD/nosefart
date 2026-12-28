@@ -19,7 +19,6 @@ pub fn build(b: *std.Build) void {
 		},
 		.link_libc = false,
 		.link_system_libs = &.{
-			.{ .name = "SDL2" },
 			.{ .name = "m" },
 		},
 		.default_init = true,
@@ -38,8 +37,13 @@ pub fn build(b: *std.Build) void {
 	exe_module.addImport("buildinfo", b.addModule("buildinfo", .{
 		.root_source_file = b.path("build.zig.zon"),
 	}));
+	const sdl = b.dependency("SDL", .{
+		.optimize = optimize,
+		.target = target,
+	});
 	const clap = b.dependency("clap", .{});
 	exe_module.addImport("clap", clap.module("clap"));
+	exe_module.addImport("SDL3", sdl.module("sdl3"));
 
 	const exe = b.addExecutable(.{
 		.name = "nosefart",
