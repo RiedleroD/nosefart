@@ -75,7 +75,7 @@ fn printControls(stdout: *std.Io.Writer) !void {
 }
 
 /// display info about an NSF file
-fn nsf_printInfo(stdout: *std.Io.Writer, nsf: [*c]nosefart.struct_nsf_s) !void {
+fn nsf_printInfo(stdout: *std.Io.Writer, nsf: *nosefart.struct_nsf_s) !void {
 	try stdout.print(
 		\\NSF Information:
 		\\Song name:       {s}
@@ -85,21 +85,21 @@ fn nsf_printInfo(stdout: *std.Io.Writer, nsf: [*c]nosefart.struct_nsf_s) !void {
 		\\
 		\\
 		, .{
-			nsf.*.song_name,
-			nsf.*.artist_name,
-			nsf.*.copyright,
-			nsf.*.num_songs,
+			nsf.song_name,
+			nsf.artist_name,
+			nsf.copyright,
+			nsf.num_songs,
 		}
 	);
 }
 
-fn nsf_displaysonglengths(stdout: *std.Io.Writer, nsf: [*c]nosefart.struct_nsf_s) !void {
+fn nsf_displaysonglengths(stdout: *std.Io.Writer, nsf: *nosefart.struct_nsf_s) !void {
 	try stdout.print("Approximated Song Lengths:\n", .{});
 	try stdout.print("intro frames / seconds | loop frames / seconds\n", .{});
 	try stdout.flush();
 	
 	var i: c_int = 1;
-	while (i <= nsf.*.num_songs): (i += 1) {
+	while (i <= nsf.num_songs): (i += 1) {
 		const times = nosefart.nsf_calc_time(i, nsf, 0);
 		
 		try stdout.print("{d:12} {d:9.2} | {d:11} {d:9.2}\n", .{
@@ -316,12 +316,11 @@ pub fn main(init: std.process.Init) !void {
 	if (filename) |fp| {
 		// set up NSF
 		nosefart.nsf_init();
-		var nsf = nosefart.nsf_load(@ptrCast(fp), null, 0);
+		var nsf: *nosefart.struct_nsf_s = if (nosefart.nsf_load(@ptrCast(fp), null, 0).? orelse error.unableToLoadNSF) |nsf| nsf else |err| {
+			try stderr.print("Error opening \"{s}\"\n", .{fp});
+			return err;
+		};
 		defer nosefart.nsf_free(@ptrCast(&nsf));
-		
-		if (nsf == null) {
-			return error.unableToLoadNSF;
-		}
 		
 		if (just_print_info > 0) {
 			try nsf_printInfo(stdout, nsf);
