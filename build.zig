@@ -1,4 +1,5 @@
 const std = @import("std");
+const buildinfo = @import("build.zig.zon");
 
 const Translator = @import("translate_c").Translator;
 
@@ -104,8 +105,14 @@ fn buildLibnosefart(
 		.link_libcpp = false,
 		.single_threaded = true,
 	});
-
-	const makeconf = b.addSystemCommand(&.{"make", "nsfobj/config.h"});
+	
+	const confheader = b.addConfigHeader(.{
+		.style = .blank,
+		.include_path = "nsfobj/config.h",
+	}, .{
+		.VERSION = buildinfo.version,
+		.NAME = buildinfo.name,
+	});
 	
 	const Oalways = .{
 		"-Isrc",
@@ -170,6 +177,6 @@ fn buildLibnosefart(
 	lib.installHeader(b.path("src/cpu/nes6502/nes6502.h"), "nes6502.h");
 	lib.installHeader(b.path("src/sndhrdw/nes_apu.h"), "nes_apu.h");
 
-	lib.step.dependOn(&makeconf.step);
+	lib.step.dependOn(&confheader.step);
 	return lib;
 }
