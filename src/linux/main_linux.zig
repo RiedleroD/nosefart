@@ -93,12 +93,10 @@ fn nsf_printInfo(stdout: *std.Io.Writer, nsf: *nosefart.struct_nsf_s) !void {
 }
 
 /// display info about a song
-fn nsf_printsonginfo(stdout: *std.Io.Writer, nsf: *nosefart.struct_nsf_s, enabled: [6]bool, current_frame: u32, total_frames: u32) !void {
-	_ = enabled; // autofix
+fn nsf_printsonginfo(stdout: *std.Io.Writer, nsf: *nosefart.struct_nsf_s, audio_params: *AudioParams) !void {
 	_ = stdout; // autofix
 	_ = nsf; // autofix
-	_ = current_frame; // autofix
-	_ = total_frames; // autofix
+	_ = audio_params; // autofix
 	std.debug.print("TODO: printsonginfo", .{}); // TODO
 }
 
@@ -192,16 +190,16 @@ fn init_sdl(stderr: *std.Io.Writer, kind: AudioKind) !*sdl.struct_SDL_AudioStrea
 
 /// this is going to get run when a track starts and all channels start out
 /// enabled, so just turn off the right ones
-fn sync_channels(enabled: [6]bool, nsf: *nosefart.struct_nsf_s) !void {
+fn sync_channels(channel_mask: [6]bool, nsf: *nosefart.struct_nsf_s) !void {
 	for (0..6) |channel| {
-		if (nosefart.nsf_setchan(nsf, @intCast(channel), enabled[channel]) == -1) {
+		if (nosefart.nsf_setchan(nsf, @intCast(channel), channel_mask[channel]) == -1) {
 			return error.couldNotSetChannel;
 		}
 	}
 }
 
-fn setup_song(stdout: *std.Io.Writer, enabled: [6]bool, nsf: *nosefart.struct_nsf_s, kind: AudioKind) !void {
-	try nsf_printsonginfo(stdout, nsf, enabled, 0, 0);
+fn setup_song(stdout: *std.Io.Writer, audio_params: *AudioParams, nsf: *nosefart.struct_nsf_s, kind: AudioKind) !void {
+	try nsf_printsonginfo(stdout, nsf, audio_params);
 	if (nosefart.nsf_playtrack(
 		nsf,
 		nsf.current_song,
@@ -210,39 +208,22 @@ fn setup_song(stdout: *std.Io.Writer, enabled: [6]bool, nsf: *nosefart.struct_ns
 	) == -1) {
 		return error.couldNotPlayTrack;
 	}
-	try sync_channels(enabled, nsf);
+	try sync_channels(audio_params.channel_mask, nsf);
 }
 
 fn play(
 	stdout: *std.Io.Writer,
-	stderr: *std.Io.Writer,
 	stream: *sdl.struct_SDL_AudioStream,
 	filename: []const u8,
 	nsf: *nosefart.struct_nsf_s,
 	buffer: *AudioBuffer,
-	track: u8,
-	enabled: [6]bool,
-	doautocalc: bool,
-	reps: u32,
-	starting_frame: u32,
-	limit_frames: u32,
+	audio_params: *AudioParams,
 ) !void {
 	_ = filename; // autofix
-	_ = doautocalc; // autofix
-	_ = reps; // autofix
 	var frames: u32 = 0;
 	
-	// determine which track to play
-	if (track > nsf.num_songs or track == 0) {
-		nsf.current_song = nsf.start_song;
-		try stderr.print("track {d} out of range, playing track {d}\n", .{track, nsf.current_song});
-		try stderr.flush();
-	} else {
-		nsf.current_song = track;
-	}
-	
 	// display file information
-	try setup_song(stdout,  enabled, nsf, buffer.kind);
+	try setup_song(stdout,  audio_params, nsf, buffer.kind);
 	// TODO: setup_term()
 	
 	while (true) {
@@ -250,7 +231,7 @@ fn play(
 		frames += 1;
 		
 		// don't waste time if skipping frames (this check speeds it up a lot)
-		if (frames >= starting_frame) {
+		if (frames >= audio_params.starting_frame) {
 			nosefart.apu_process(
 				buffer.buffer[buffer.pos..].ptr,
 				buffer.data_size / (buffer.kind.sample_size / 8),
@@ -260,23 +241,31 @@ fn play(
 		buffer.pos += buffer.data_size;
 		
 		if (buffer.pos >= buffer.buffer.len) {
-			if (frames >= starting_frame) { // skipping audio…
+			if (frames >= audio_params.starting_frame) { // skipping audio…
 				const queuesize: u31 = @intCast(stream.GetAudioStreamQueued());
 				_ = stream.PutAudioStreamData(buffer.buffer.ptr, buffer.pos);
 				sdl.SDL_Delay(1000 * queuesize / (buffer.kind.frequency * buffer.kind.sample_size / 8) / 4);
-				try nsf_printsonginfo(stdout, nsf, enabled, frames, limit_frames);
+				try nsf_printsonginfo(stdout, nsf, audio_params);
 			}
 			
 			buffer.pos = 0;
 		}
 		
-		if (limit_frames != 0 and frames >= limit_frames) {
+		if (audio_params.limit_frames != 0 and frames >= audio_params.limit_frames) {
 			break;
 		}
 		
 		// TODO: key handling here
 	}
 }
+
+const AudioParams = struct {
+	doautocalc: bool,
+	repetitions: u32,
+	starting_frame: u32,
+	limit_frames: u32,
+	channel_mask: [6]bool,
+};
 
 pub fn main(init: std.process.Init) !void {
 	// stdout/stderr prep
@@ -311,8 +300,14 @@ pub fn main(init: std.process.Init) !void {
 	};
 	
 	// starting point
-	var enabled: [6]bool = @splat(true);
-	var track: u8 = 1;
+	var audio_params = AudioParams{
+		.channel_mask = @splat(true),
+		.limit_frames = 0,
+		.starting_frame = 0,
+		.repetitions = 0,
+		.doautocalc = false,
+	};
+	var start_track: u8 = 1;
 	var track_set: bool = false;
 	var audioKind: AudioKind = .{
 		.sample_size = 8,
@@ -321,10 +316,6 @@ pub fn main(init: std.process.Init) !void {
 	var speed_multiplier: f32 = 1;
 	var just_print_info: u8 = 0;
 	var limit_time: u32 = 0;
-	var doautocalc: bool = false;
-	var limit_frames: u32 = 0;
-	var starting_frame: u32 = 0;
-	var reps: u32 = 0;
 	var dumpwav: bool = false;
 	var dumpwavdir: ?[]const u8 = null;
 	var filename: ?[]const u8 = null;
@@ -361,13 +352,13 @@ pub fn main(init: std.process.Init) !void {
 				return;
 			},
 			'1'...'6' => |ch| {
-				enabled[ch - '1'] = false;
+				audio_params.channel_mask[ch - '1'] = false;
 				std.debug.print("disabled channel {c}\n", .{ch});
 			},
 			't' => {
-				track = try std.fmt.parseInt(u8, arg.value.?, 10);
+				start_track = try std.fmt.parseInt(u8, arg.value.?, 10);
 				track_set = true;
-				std.debug.print("selected track {d}\n", .{track});
+				std.debug.print("selected track {d}\n", .{start_track});
 			},
 			'f' => {
 				audioKind.frequency = try std.fmt.parseInt(u31, arg.value.?, 10);
@@ -387,26 +378,26 @@ pub fn main(init: std.process.Init) !void {
 			},
 			'l' => {
 				limit_time = try std.fmt.parseInt(u32, arg.value.?, 10);
-				doautocalc = false;
-				limit_frames = 0;
+				audio_params.doautocalc = false;
+				audio_params.limit_frames = 0;
 				std.debug.print("set time limit to {d}\n", .{limit_time});
 			},
 			'r' => {
-				limit_frames = try std.fmt.parseInt(u32, arg.value.?, 10);
-				doautocalc = false;
+				audio_params.limit_frames = try std.fmt.parseInt(u32, arg.value.?, 10);
+				audio_params.doautocalc = false;
 				limit_time = 0;
-				std.debug.print("set frame limit to {d}\n", .{limit_frames});
+				std.debug.print("set frame limit to {d}\n", .{audio_params.limit_frames});
 			},
 			'b' => {
-				starting_frame = try std.fmt.parseInt(u32, arg.value.?, 10);
-				std.debug.print("set starting frame to {d}\n", .{starting_frame});
+				audio_params.starting_frame = try std.fmt.parseInt(u32, arg.value.?, 10);
+				std.debug.print("set starting frame to {d}\n", .{audio_params.starting_frame});
 			},
 			'a' => {
-				reps = try std.fmt.parseInt(u32, arg.value.?, 10);
-				doautocalc = true;
+				audio_params.repetitions = try std.fmt.parseInt(u32, arg.value.?, 10);
+				audio_params.doautocalc = true;
 				limit_time = 0;
-				limit_frames = 0;
-				std.debug.print("set autocalc to {d} repetitions\n", .{reps});
+				audio_params.limit_frames = 0;
+				std.debug.print("set autocalc to {d} repetitions\n", .{audio_params.repetitions});
 			},
 			'o' => {
 				dumpwav = true;
@@ -442,13 +433,13 @@ pub fn main(init: std.process.Init) !void {
 			return;
 		}
 		
-		if (doautocalc) {
-			const playback_time = nosefart.nsf_calc_time(track, nsf, 0);
+		if (audio_params.doautocalc) {
+			const playback_time = nosefart.nsf_calc_time(start_track, nsf, 0);
 			if (playback_time == null) {
 				return error.unableTAutocalcPlayback;
 			}
-			limit_frames = playback_time.*.intro_frames + reps * playback_time.*.loop_frames;
-			std.debug.print("autocalc: limiting to {d} frames", .{limit_frames});
+			audio_params.limit_frames = playback_time.*.intro_frames + audio_params.repetitions * playback_time.*.loop_frames;
+			std.debug.print("autocalc: limiting to {d} frames", .{audio_params.limit_frames});
 		}
 		
 		if (speed_multiplier != 1) {
@@ -460,7 +451,16 @@ pub fn main(init: std.process.Init) !void {
 		}
 		
 		if (limit_time != 0) {
-			limit_frames = limit_time * nsf.*.playback_rate;
+			audio_params.limit_frames = limit_time * nsf.*.playback_rate;
+		}
+		
+		// determine which track to play
+		if (start_track > nsf.num_songs or start_track == 0) {
+			nsf.current_song = nsf.start_song;
+			try stderr.print("track {d} out of range, playing track {d}\n", .{start_track, nsf.current_song});
+			try stderr.flush();
+		} else {
+			nsf.current_song = start_track;
 		}
 		
 		if (dumpwav) {
@@ -481,17 +481,11 @@ pub fn main(init: std.process.Init) !void {
 		
 		try play(
 			stdout,
-			stderr,
 			stream,
 			fp,
 			nsf,
 			&buffer,
-			track,
-			enabled,
-			doautocalc,
-			reps,
-			starting_frame,
-			limit_frames,
+			&audio_params,
 		);
 	} else {
 		try printHelp(stdout);
