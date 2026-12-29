@@ -113,22 +113,25 @@ fn nsf_displaysonglengths(stdout: *std.Io.Writer, nsf: *nosefart.struct_nsf_s) !
 
 const AudioKind = struct {
 	sample_size: u8, // in bit (currently only U8 and S16 are supported)
-	frequency: u32,
+	frequency: u31,
 };
 const AudioBuffer = struct {
 	kind: AudioKind,
-	data_size: u32, // TODO: figure out what the hell this is
-	buffer_size: u32,
+	data_size: u31, // how much data gets processed each frame… TODO: probably better to refactor this to num_samples?
+	buffer_size: u31,
 	buffer: []u8,
-	pos: u32,
+	pos: u31,
 	
 	pub fn destroy(self: AudioBuffer, malloc: mem.Allocator) void {
 		return malloc.free(self.buffer);
 	}
 };
-fn init_buffer(malloc: mem.Allocator, kind: AudioKind, nsf: [*c]nosefart.struct_nsf_s) !AudioBuffer {
+fn init_buffer(malloc: mem.Allocator, kind: AudioKind, nsf: *nosefart.struct_nsf_s) !AudioBuffer {
+	// less samples per frame at same sample rate → faster playback. Hence this formula.
+	const num_samples_each_frame = kind.frequency / nsf.playback_rate;
+	
 	const sampleSize = kind.sample_size / 8;
-	const dataSize = sampleSize * @divCeil(kind.frequency, nsf.*.playback_rate); // ???
+	const dataSize: u31 = @intCast(sampleSize * num_samples_each_frame);
 	const bufferSize = sampleSize * @divCeil(kind.frequency, 10); // ~100ms
 	return AudioBuffer{
 		.kind = kind,
@@ -155,7 +158,7 @@ fn init_sdl(stderr: *std.Io.Writer, kind: AudioKind) !void {
 				try stderr.print("Bad sample depth: {d}\n", .{kind.sample_size});
 				return error.badSampleDepth;
 			},
-		.freq = @intCast(kind.frequency),
+		.freq = kind.frequency,
 		.channels = 1,
 	};
 	
@@ -169,6 +172,9 @@ fn init_sdl(stderr: *std.Io.Writer, kind: AudioKind) !void {
 		_ = sdl.SDL_PauseAudioStreamDevice(stream);
 	} else {
 		try stderr.print("SDL_OpenAudioDeviceStream(): {s}\n", .{sdl.SDL_GetError()});
+		return error.couldNotOpenSDLDeviceStream;
+	}
+}
 	}
 }
 
@@ -264,7 +270,7 @@ pub fn main(init: std.process.Init) !void {
 				std.debug.print("selected track {d}\n", .{track});
 			},
 			'f' => {
-				audioKind.frequency = try std.fmt.parseInt(u32, arg.value.?, 10);
+				audioKind.frequency = try std.fmt.parseInt(u31, arg.value.?, 10);
 				std.debug.print("set frequency to {d}\n", .{audioKind.frequency});
 			},
 			'B' => {
