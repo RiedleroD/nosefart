@@ -40,6 +40,7 @@ pub fn build(b: *std.Build) void {
 	const sdl = b.dependency("SDL", .{
 		.optimize = optimize,
 		.target = target,
+		.linkage = .dynamic,
 	});
 	const clap = b.dependency("clap", .{});
 	exe_module.addImport("clap", clap.module("clap"));
