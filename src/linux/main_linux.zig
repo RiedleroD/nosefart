@@ -92,6 +92,16 @@ fn nsf_printInfo(stdout: *std.Io.Writer, nsf: *nosefart.struct_nsf_s) !void {
 	);
 }
 
+/// display info about a song
+fn nsf_printsonginfo(stdout: *std.Io.Writer, nsf: *nosefart.struct_nsf_s, enabled: [6]bool, current_frame: u32, total_frames: u32) !void {
+	_ = enabled; // autofix
+	_ = stdout; // autofix
+	_ = nsf; // autofix
+	_ = current_frame; // autofix
+	_ = total_frames; // autofix
+	std.debug.print("TODO: printsonginfo", .{}); // TODO
+}
+
 fn nsf_displaysonglengths(stdout: *std.Io.Writer, nsf: *nosefart.struct_nsf_s) !void {
 	try stdout.print("Approximated Song Lengths:\n", .{});
 	try stdout.print("intro frames / seconds | loop frames / seconds\n", .{});
@@ -169,13 +179,102 @@ fn init_sdl(stderr: *std.Io.Writer, kind: AudioKind) !*sdl.struct_SDL_AudioStrea
 		null,
 	);
 	if (maybeStream) |stream|  {
-		_ = sdl.SDL_PauseAudioStreamDevice(stream);
-		return stream;
+		if (sdl.SDL_ResumeAudioStreamDevice(stream)) {
+			return stream;
+		} else {
+			return error.couldNotPauseAudioStream;
+		}
 	} else {
 		try stderr.print("SDL_OpenAudioDeviceStream(): {s}\n", .{sdl.SDL_GetError()});
 		return error.couldNotOpenSDLDeviceStream;
 	}
 }
+
+/// this is going to get run when a track starts and all channels start out
+/// enabled, so just turn off the right ones
+fn sync_channels(enabled: [6]bool, nsf: *nosefart.struct_nsf_s) !void {
+	for (0..6) |channel| {
+		if (nosefart.nsf_setchan(nsf, @intCast(channel), enabled[channel]) == -1) {
+			return error.couldNotSetChannel;
+		}
+	}
+}
+
+fn setup_song(stdout: *std.Io.Writer, enabled: [6]bool, nsf: *nosefart.struct_nsf_s, kind: AudioKind) !void {
+	try nsf_printsonginfo(stdout, nsf, enabled, 0, 0);
+	if (nosefart.nsf_playtrack(
+		nsf,
+		nsf.current_song,
+		kind.frequency,
+		kind.sample_size,
+	) == -1) {
+		return error.couldNotPlayTrack;
+	}
+	try sync_channels(enabled, nsf);
+}
+
+fn play(
+	stdout: *std.Io.Writer,
+	stderr: *std.Io.Writer,
+	stream: *sdl.struct_SDL_AudioStream,
+	filename: []const u8,
+	nsf: *nosefart.struct_nsf_s,
+	buffer: *AudioBuffer,
+	track: u8,
+	enabled: [6]bool,
+	doautocalc: bool,
+	reps: u32,
+	starting_frame: u32,
+	limit_frames: u32,
+) !void {
+	_ = filename; // autofix
+	_ = doautocalc; // autofix
+	_ = reps; // autofix
+	var frames: u32 = 0;
+	
+	// determine which track to play
+	if (track > nsf.num_songs or track == 0) {
+		nsf.current_song = nsf.start_song;
+		try stderr.print("track {d} out of range, playing track {d}\n", .{track, nsf.current_song});
+		try stderr.flush();
+	} else {
+		nsf.current_song = track;
+	}
+	
+	// display file information
+	try setup_song(stdout,  enabled, nsf, buffer.kind);
+	// TODO: setup_term()
+	
+	while (true) {
+		nosefart.nsf_frame(nsf);
+		frames += 1;
+		
+		// don't waste time if skipping frames (this check speeds it up a lot)
+		if (frames >= starting_frame) {
+			nosefart.apu_process(
+				buffer.buffer[buffer.pos..].ptr,
+				buffer.data_size / (buffer.kind.sample_size / 8),
+			);
+		}
+		
+		buffer.pos += buffer.data_size;
+		
+		if (buffer.pos >= buffer.buffer.len) {
+			if (frames >= starting_frame) { // skipping audio…
+				const queuesize: u31 = @intCast(stream.GetAudioStreamQueued());
+				_ = stream.PutAudioStreamData(buffer.buffer.ptr, buffer.pos);
+				sdl.SDL_Delay(1000 * queuesize / (buffer.kind.frequency * buffer.kind.sample_size / 8) / 4);
+				try nsf_printsonginfo(stdout, nsf, enabled, frames, limit_frames);
+			}
+			
+			buffer.pos = 0;
+		}
+		
+		if (limit_frames != 0 and frames >= limit_frames) {
+			break;
+		}
+		
+		// TODO: key handling here
 	}
 }
 
@@ -371,7 +470,7 @@ pub fn main(init: std.process.Init) !void {
 		try printControls(stdout);
 		try nsf_printInfo(stdout, nsf);
 		
-		const buffer = try init_buffer(init.gpa, audioKind, nsf);
+		var buffer = try init_buffer(init.gpa, audioKind, nsf);
 		defer buffer.destroy(init.gpa);
 		
 		const stream = try init_sdl(stderr, audioKind);
@@ -380,7 +479,20 @@ pub fn main(init: std.process.Init) !void {
 			sdl.SDL_Quit();
 		}
 		
-		// TODO: playback here
+		try play(
+			stdout,
+			stderr,
+			stream,
+			fp,
+			nsf,
+			&buffer,
+			track,
+			enabled,
+			doautocalc,
+			reps,
+			starting_frame,
+			limit_frames,
+		);
 	} else {
 		try printHelp(stdout);
 		return;
