@@ -142,7 +142,7 @@ fn init_buffer(malloc: mem.Allocator, kind: AudioKind, nsf: *nosefart.struct_nsf
 	};
 }
 
-fn init_sdl(stderr: *std.Io.Writer, kind: AudioKind) !void {
+fn init_sdl(stderr: *std.Io.Writer, kind: AudioKind) !*sdl.struct_SDL_AudioStream {
 	if(!sdl.SDL_Init(sdl.SDL_INIT_AUDIO)) {
 		try stderr.print("SDL_Init(): {s}\n", .{sdl.SDL_GetError()});
 		defer stderr.flush() catch {};
@@ -170,6 +170,7 @@ fn init_sdl(stderr: *std.Io.Writer, kind: AudioKind) !void {
 	);
 	if (maybeStream) |stream|  {
 		_ = sdl.SDL_PauseAudioStreamDevice(stream);
+		return stream;
 	} else {
 		try stderr.print("SDL_OpenAudioDeviceStream(): {s}\n", .{sdl.SDL_GetError()});
 		return error.couldNotOpenSDLDeviceStream;
@@ -373,8 +374,11 @@ pub fn main(init: std.process.Init) !void {
 		const buffer = try init_buffer(init.gpa, audioKind, nsf);
 		defer buffer.destroy(init.gpa);
 		
-		try init_sdl(stderr, audioKind);
-		defer sdl.SDL_Quit();
+		const stream = try init_sdl(stderr, audioKind);
+		defer {
+			sdl.SDL_DestroyAudioStream(stream);
+			sdl.SDL_Quit();
+		}
 		
 		// TODO: playback here
 	} else {
