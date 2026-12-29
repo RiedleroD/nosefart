@@ -67,7 +67,7 @@ enum
 typedef struct nsf_s
 {
    /* NESM header */
-   const uint8  id[5]               ; /* NESM\x1A */
+   uint8  id[5]               ; /* NESM\x1A */
    uint8  version             ; /* spec version */
    uint8  num_songs           ; /* total num songs */
    uint8  start_song          ; /* first song */
@@ -139,12 +139,10 @@ extern nsf_t * nsf_load_extended(struct nsf_loader_t * loader);
 extern nsf_t *nsf_load(const char *filename, void *source, int length);
 extern void nsf_free(nsf_t **nsf_info);
 
-extern int nsf_cpuinit(nsf_t *nsf);
-
 extern int nsf_playtrack(nsf_t *nsf, int track, int sample_rate,
 			 int sample_bits);
 extern void nsf_frame(nsf_t *nsf);
-extern boolean nsf_setchan(nsf_t *nsf, int chan, boolean enabled);
+extern int nsf_setchan(nsf_t *nsf, int chan, boolean enabled);
 extern int nsf_setfilter(nsf_t *nsf, int filter_type);
 
 #endif /* _NSF_H_ */

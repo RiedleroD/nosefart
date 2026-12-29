@@ -366,7 +366,7 @@ void nsf_init(void) {
 }
 
 /* Initialize NES CPU, hardware, etc. */
-int nsf_cpuinit(nsf_t *nsf)
+static int nsf_cpuinit(nsf_t *nsf)
 {
    int i;
    
@@ -903,7 +903,8 @@ void nsf_free(nsf_t **pnsf)
   }
 }
 
-boolean nsf_setchan(nsf_t *nsf, int chan, boolean enabled) {
+int nsf_setchan(nsf_t *nsf, int chan, boolean enabled)
+{
    if (!nsf)
      return -1;
 

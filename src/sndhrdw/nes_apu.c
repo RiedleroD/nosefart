@@ -151,7 +151,8 @@ static apudata_t *apu_dequeue(void)
    return &apu->queue[loc];
 }
 
-boolean apu_setchan(int chan, boolean enabled) {
+int apu_setchan(int chan, boolean enabled)
+{
   const unsigned int max = 6;
   int old;
 
