@@ -119,6 +119,25 @@ fn nsf_displaysonglengths(stdout: *std.Io.Writer, nsf: *nosefart.struct_nsf_s) !
 	}
 }
 
+fn setup_term() !std.posix.termios {
+	const thermos = try std.posix.tcgetattr(std.posix.STDIN_FILENO);
+	var termios = thermos;
+	
+	// disable canonical mode / enable immediate mode
+	termios.lflag.ICANON = false;
+	// disable auto-echoing stdin (i.e.: user input will not print to the console)
+	termios.lflag.ECHO = false;
+	
+	try std.posix.tcsetattr(std.posix.STDIN_FILENO, .NOW, termios);
+	_ = std.os.linux.fcntl(
+		std.posix.STDIN_FILENO,
+		std.c.F.SETFL, 
+		std.os.linux.fcntl(std.posix.STDIN_FILENO, std.c.F.GETFL, 0) | @backingInt(std.os.linux.O{ .NONBLOCK = true }),
+	);
+	
+	return thermos;
+}
+
 const AudioKind = struct {
 	sample_size: u8, // in bit (currently only U8 and S16 are supported)
 	frequency: u31,
@@ -224,8 +243,12 @@ fn play(
 	
 	// display file information
 	try setup_song(stdout,  audio_params, nsf, buffer.kind);
-	// TODO: setup_term()
 	
+	// configure terminal to use immediate mode
+	const thermos = try setup_term();
+	defer std.posix.tcsetattr(std.posix.STDIN_FILENO, .NOW, thermos) catch {};
+	
+	// main audio loop
 	while (true) {
 		nosefart.nsf_frame(nsf);
 		frames += 1;
@@ -255,7 +278,20 @@ fn play(
 			break;
 		}
 		
-		// TODO: key handling here
+		var ckey: [1]u8 = .{0};
+		const readc = std.posix.read(std.posix.STDIN_FILENO, &ckey) catch |err| fast: {
+			if (err == error.WouldBlock) { // this just means no input happened
+				break :fast 0;
+			}
+			return err;
+		};
+		switch (readc) {
+			0 => {},
+			1 => {
+				// TODO: key handling here
+			},
+			else => unreachable,
+		}
 	}
 }
 
