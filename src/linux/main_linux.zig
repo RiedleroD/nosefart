@@ -176,27 +176,22 @@ fn setup_term() !std.posix.termios {
 	return thermos;
 }
 
-const UserAction = enum {
-	noop,
-	quit, // quit main loop, no more playing tracks
-	restart, // go to the beginning of current file
-};
-
 /// handles keypresses during playback
+/// "true" means the user requested to exit
 fn nsf_handle_key(
 	ichar: u8,
 	nsf: *nosefart.struct_nsf_s,
 	audio_params: *AudioParams,
 	kind: AudioKind,
 	stdout: *std.Io.Writer,
-) !UserAction {
+) !bool {
 	const char = std.ascii.toLower(ichar);
 	
-	return switch (char) {
+	switch (char) {
 		// quit
-		'q', std.ascii.control_code.esc => UserAction.quit,
+		'q', std.ascii.control_code.esc => return true,
 		// next track
-		'x' => case: {
+		'x' => {
 			if (nsf.current_song >= nsf.num_songs) {
 				nsf.current_song = 1;
 			} else {
@@ -212,10 +207,9 @@ fn nsf_handle_key(
 			}
 			
 			try setup_song(stdout, audio_params, nsf, kind);
-			break :case UserAction.restart;
 		},
 		// prev track
-		'z' => case: {
+		'z' => {
 			if (nsf.current_song <= 1) {
 				nsf.current_song = nsf.num_songs;
 			} else {
@@ -231,22 +225,20 @@ fn nsf_handle_key(
 			}
 			
 			try setup_song(stdout, audio_params, nsf, kind);
-			break :case UserAction.restart;
 		},
-		'\n' => case: {
+		'\n' => {
 			_ = nosefart.nsf_playtrack(nsf, nsf.current_song, kind.frequency, @backingInt(kind.sample_size));
 			try sync_channels(audio_params.channel_mask, nsf);
-			break :case UserAction.noop;
 		},
-		'1'...'6' => |num| case: {
+		'1'...'6' => |num| {
 			const ch = num - '1';
 			const enabled = !audio_params.channel_mask[ch];
 			audio_params.channel_mask[ch] = enabled;
 			_ = nosefart.nsf_setchan(nsf, ch, enabled);
-			break :case UserAction.noop;
 		},
-		else => UserAction.noop,
-	};
+		else => {},
+	}
+	return false;
 }
 
 const AudioKind = struct {
@@ -363,8 +355,6 @@ fn play(
 	buffer: *AudioBuffer,
 	audio_params: *AudioParams,
 ) !void {
-	var frames: u32 = 0;
-	
 	// display file information
 	try setup_song(stdout,  audio_params, nsf, buffer.kind);
 	
@@ -375,10 +365,9 @@ fn play(
 	// main audio loop
 	mainloop: while (true) {
 		nosefart.nsf_frame(nsf);
-		frames += 1;
 		
 		// don't waste time if skipping frames (this check speeds it up a lot)
-		if (frames >= audio_params.starting_frame) {
+		if (nsf.cur_frame >= audio_params.starting_frame) {
 			nosefart.apu_process(
 				buffer.buffer[buffer.pos..].ptr,
 				buffer.data_size / buffer.kind.sample_size.bytes(),
@@ -388,7 +377,7 @@ fn play(
 		buffer.pos += buffer.data_size;
 		
 		if (buffer.pos >= buffer.buffer.len) {
-			if (frames >= audio_params.starting_frame) { // skipping audio…
+			if (nsf.cur_frame >= audio_params.starting_frame) { // skipping audio…
 				try nsf_printsonginfo(stdout, nsf, audio_params);
 				const queuesize: u31 = @intCast(stream.GetAudioStreamQueued());
 				_ = stream.PutAudioStreamData(buffer.buffer.ptr, buffer.pos);
@@ -398,7 +387,7 @@ fn play(
 			buffer.pos = 0;
 		}
 		
-		if (audio_params.limit_frames != 0 and frames >= audio_params.limit_frames) {
+		if (audio_params.limit_frames != 0 and nsf.cur_frame >= audio_params.limit_frames) {
 			break;
 		}
 		
@@ -415,20 +404,14 @@ fn play(
 		switch (readc) {
 			0 => {},
 			1 => {
-				switch (try nsf_handle_key(
+				if (try nsf_handle_key(
 					ckey[0],
 					nsf,
 					audio_params,
 					buffer.kind,
 					stdout,
 				)) {
-					.noop => {},
-					.quit => {
-						break :mainloop;
-					},
-					.restart => {
-						frames = 0;
-					},
+					break :mainloop;
 				}
 			},
 			else => unreachable,
