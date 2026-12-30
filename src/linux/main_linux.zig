@@ -352,12 +352,10 @@ fn setup_song(stdout: *std.Io.Writer, audio_params: *AudioParams, nsf: *nosefart
 fn play(
 	stdout: *std.Io.Writer,
 	stream: *sdl.struct_SDL_AudioStream,
-	filename: []const u8,
 	nsf: *nosefart.struct_nsf_s,
 	buffer: *AudioBuffer,
 	audio_params: *AudioParams,
 ) !void {
-	_ = filename; // autofix
 	var frames: u32 = 0;
 	
 	// display file information
@@ -655,7 +653,6 @@ pub fn main(init: std.process.Init) !void {
 		try play(
 			stdout,
 			stream,
-			fp,
 			nsf,
 			&buffer,
 			&audio_params,
