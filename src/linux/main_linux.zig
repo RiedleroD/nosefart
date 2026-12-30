@@ -234,7 +234,7 @@ fn nsf_handle_key(
 			break :case UserAction.restart;
 		},
 		'\n' => case: {
-			_ = nosefart.nsf_playtrack(nsf, nsf.current_song, kind.frequency, kind.sample_size);
+			_ = nosefart.nsf_playtrack(nsf, nsf.current_song, kind.frequency, @backingInt(kind.sample_size));
 			try sync_channels(audio_params.channel_mask, nsf);
 			break :case UserAction.noop;
 		},
@@ -250,8 +250,19 @@ fn nsf_handle_key(
 }
 
 const AudioKind = struct {
-	sample_size: u8, // in bit (currently only U8 and S16 are supported)
+	sample_size: enum (u8) {
+		U8 = 8,
+		S16 = 16,
+		
+		pub fn bytes(self: @This()) u8 {
+			return @backingInt(self) / 8;
+		}
+	},
 	frequency: u31,
+	
+	pub fn bytes_per_second(self: AudioKind) u32 {
+		return self.sample_size.bytes() * self.frequency;
+	}
 };
 const AudioBuffer = struct {
 	kind: AudioKind,
@@ -268,7 +279,7 @@ fn init_buffer(malloc: mem.Allocator, kind: AudioKind, nsf: *nosefart.struct_nsf
 	// less samples per frame at same sample rate → faster playback. Hence this formula.
 	const num_samples_each_frame = kind.frequency / nsf.playback_rate;
 	
-	const sampleSize = kind.sample_size / 8;
+	const sampleSize = kind.sample_size.bytes();
 	const dataSize: u31 = @intCast(sampleSize * num_samples_each_frame);
 	const bufferSize = sampleSize * @divCeil(kind.frequency, 10); // ~100ms
 	return AudioBuffer{
@@ -288,14 +299,10 @@ fn init_sdl(stderr: *std.Io.Writer, kind: AudioKind) !*sdl.struct_SDL_AudioStrea
 	}
 	
 	const wanted = sdl.SDL_AudioSpec{
-		.format = if (kind.sample_size == 8)
-				sdl.SDL_AUDIO_U8
-			else if (kind.sample_size == 16)
-				sdl.SDL_AUDIO_S16
-			else {
-				try stderr.print("Bad sample depth: {d}\n", .{kind.sample_size});
-				return error.badSampleDepth;
-			},
+		.format = switch(kind.sample_size) {
+			.U8 => sdl.SDL_AUDIO_U8,
+			.S16 => sdl.SDL_AUDIO_S16,
+		},
 		.freq = kind.frequency,
 		.channels = 1,
 	};
@@ -342,7 +349,7 @@ fn setup_song(stdout: *std.Io.Writer, audio_params: *AudioParams, nsf: *nosefart
 		nsf,
 		nsf.current_song,
 		kind.frequency,
-		kind.sample_size,
+		@backingInt(kind.sample_size),
 	) == -1) {
 		return error.couldNotPlayTrack;
 	}
@@ -374,7 +381,7 @@ fn play(
 		if (frames >= audio_params.starting_frame) {
 			nosefart.apu_process(
 				buffer.buffer[buffer.pos..].ptr,
-				buffer.data_size / (buffer.kind.sample_size / 8),
+				buffer.data_size / buffer.kind.sample_size.bytes(),
 			);
 		}
 		
@@ -385,7 +392,7 @@ fn play(
 				try nsf_printsonginfo(stdout, nsf, audio_params);
 				const queuesize: u31 = @intCast(stream.GetAudioStreamQueued());
 				_ = stream.PutAudioStreamData(buffer.buffer.ptr, buffer.pos);
-				sdl.SDL_Delay(1000 * queuesize / (buffer.kind.frequency * buffer.kind.sample_size / 8) / 4);
+				sdl.SDL_Delay(1000 * queuesize / buffer.kind.bytes_per_second() / 4);
 			}
 			
 			buffer.pos = 0;
@@ -483,7 +490,7 @@ pub fn main(init: std.process.Init) !void {
 	var start_track: u8 = 1;
 	var track_set: bool = false;
 	var audioKind: AudioKind = .{
-		.sample_size = 8,
+		.sample_size = .U8,
 		.frequency = 441000,
 	};
 	var speed_multiplier: f32 = 1;
@@ -538,8 +545,16 @@ pub fn main(init: std.process.Init) !void {
 				std.debug.print("set frequency to {d}\n", .{audioKind.frequency});
 			},
 			'B' => {
-				audioKind.sample_size = try std.fmt.parseInt(u8, arg.value.?, 10);
-				std.debug.print("set bit depth to {d}\n", .{audioKind.sample_size});
+				const samp = try std.fmt.parseInt(u8, arg.value.?, 10);
+				std.debug.print("set bit depth to {d}\n", .{samp});
+				audioKind.sample_size = switch(samp) {
+					8 => .U8,
+					16 => .S16,
+					else => {
+						try stderr.print("Bad sample depth: {d}\n", .{samp});
+						return error.badSampleDepth;
+					},
+				};
 			},
 			's' => {
 				speed_multiplier = try std.fmt.parseFloat(f32, arg.value.?);
