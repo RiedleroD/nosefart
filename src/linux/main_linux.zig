@@ -572,20 +572,16 @@ pub fn main(init: std.process.Init) !void {
 			},
 			'1'...'6' => |ch| {
 				audio_params.channel_mask[ch - '1'] = false;
-				std.debug.print("disabled channel {c}\n", .{ch});
 			},
 			't' => {
 				start_track = try std.fmt.parseInt(u8, arg.value.?, 10);
 				track_set = true;
-				std.debug.print("selected track {d}\n", .{start_track});
 			},
 			'f' => {
 				audioKind.frequency = try std.fmt.parseInt(u31, arg.value.?, 10);
-				std.debug.print("set frequency to {d}\n", .{audioKind.frequency});
 			},
 			'B' => {
 				const samp = try std.fmt.parseInt(u8, arg.value.?, 10);
-				std.debug.print("set bit depth to {d}\n", .{samp});
 				audioKind.sample_size = switch(samp) {
 					8 => .U8,
 					16 => .S16,
@@ -597,45 +593,37 @@ pub fn main(init: std.process.Init) !void {
 			},
 			's' => {
 				speed_multiplier = try std.fmt.parseFloat(f32, arg.value.?);
-				std.debug.print("set speed to {d}\n", .{speed_multiplier});
 			},
 			'i' => {
 				just_print_info += 1;
-				std.debug.print("only print info ({d})\n", .{just_print_info});
 			},
 			'l' => {
 				limit_time = try std.fmt.parseInt(u32, arg.value.?, 10);
 				audio_params.doautocalc = false;
 				audio_params.limit_frames = 0;
-				std.debug.print("set time limit to {d}\n", .{limit_time});
 			},
 			'r' => {
 				audio_params.limit_frames = try std.fmt.parseInt(u32, arg.value.?, 10);
 				audio_params.doautocalc = false;
 				limit_time = 0;
-				std.debug.print("set frame limit to {d}\n", .{audio_params.limit_frames});
 			},
 			'b' => {
 				audio_params.starting_frame = try std.fmt.parseInt(u32, arg.value.?, 10);
-				std.debug.print("set starting frame to {d}\n", .{audio_params.starting_frame});
 			},
 			'a' => {
 				audio_params.repetitions = try std.fmt.parseInt(u32, arg.value.?, 10);
 				audio_params.doautocalc = true;
 				limit_time = 0;
 				audio_params.limit_frames = 0;
-				std.debug.print("set autocalc to {d} repetitions\n", .{audio_params.repetitions});
 			},
 			'o' => {
 				dumpwav = true;
 				dumpwavdir = arg.value;
-				std.debug.print("set dumping dir to {s}\n", .{dumpwavdir.?});
 			},
 			else => unreachable,
 		} else {
 			// non-arg parameters are filename
 			filename = arg.value;
-			std.debug.print("reading file {s}\n", .{filename.?});
 		}
 	}
 	
@@ -666,7 +654,6 @@ pub fn main(init: std.process.Init) !void {
 				start_track,
 				audio_params.repetitions,
 			);
-			std.debug.print("autocalc: limiting to {d} frames", .{audio_params.limit_frames});
 		}
 		
 		if (speed_multiplier != 1) {
