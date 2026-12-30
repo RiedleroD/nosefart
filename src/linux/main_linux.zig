@@ -217,6 +217,14 @@ fn sync_channels(channel_mask: [6]bool, nsf: *nosefart.struct_nsf_s) !void {
 	}
 }
 
+fn autocalc_time(nsf: *nosefart.struct_nsf_s, track: u8, repetitions: u32) !u32 {
+	const playback_time = nosefart.nsf_calc_time(track, nsf, 0);
+	if (playback_time == null) {
+		return error.unableTAutocalcPlayback;
+	}
+	return playback_time.*.intro_frames + repetitions * playback_time.*.loop_frames;
+}
+
 fn setup_song(stdout: *std.Io.Writer, audio_params: *AudioParams, nsf: *nosefart.struct_nsf_s, kind: AudioKind) !void {
 	try nsf_printsonginfo(stdout, nsf, audio_params);
 	if (nosefart.nsf_playtrack(
@@ -470,11 +478,11 @@ pub fn main(init: std.process.Init) !void {
 		}
 		
 		if (audio_params.doautocalc) {
-			const playback_time = nosefart.nsf_calc_time(start_track, nsf, 0);
-			if (playback_time == null) {
-				return error.unableTAutocalcPlayback;
-			}
-			audio_params.limit_frames = playback_time.*.intro_frames + audio_params.repetitions * playback_time.*.loop_frames;
+			audio_params.limit_frames = try autocalc_time(
+				nsf,
+				start_track,
+				audio_params.repetitions,
+			);
 			std.debug.print("autocalc: limiting to {d} frames", .{audio_params.limit_frames});
 		}
 		
