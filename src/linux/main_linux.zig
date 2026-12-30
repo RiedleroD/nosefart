@@ -94,10 +94,48 @@ fn nsf_printInfo(stdout: *std.Io.Writer, nsf: *nosefart.struct_nsf_s) !void {
 
 /// display info about a song
 fn nsf_printsonginfo(stdout: *std.Io.Writer, nsf: *nosefart.struct_nsf_s, audio_params: *AudioParams) !void {
-	_ = stdout; // autofix
-	_ = nsf; // autofix
-	_ = audio_params; // autofix
-	std.debug.print("TODO: printsonginfo", .{}); // TODO
+	const curtime = nsf.cur_frame / nsf.playback_rate;
+	const initial_offset = stdout.end;
+	
+	const max_line_length_limited: comptime_int =
+		comptime "Playing track 255/255, channels 123456, 4294967295/4294967295 sec, 4294967295/4294967295 frames".len;
+	const max_line_length_unlimited: comptime_int =
+		comptime "Playing track 255/255, channels 123456, 4294967295 sec, 4294967295 frames".len;
+	
+	var channelrow = "123456".*;
+	for (0..6) |i| {
+		if (!audio_params.channel_mask[i]) {
+			channelrow[i] = '-';
+		}
+	}
+	try stdout.print("Playing track {d}/{d}, channels {s}, {d}", .{
+		nsf.current_song,
+		nsf.num_songs,
+		channelrow,
+		curtime,
+	});
+	const max_line_length: u8 = ret: {
+		if (audio_params.limit_frames != 0) {
+			const totaltime = audio_params.limit_frames / nsf.playback_rate;
+			try stdout.print("/{d} sec, {d}/{d} frames", .{
+				totaltime,
+				nsf.cur_frame,
+				audio_params.limit_frames,
+			});
+			break :ret max_line_length_limited;
+		} else {
+			try stdout.print(" sec, {d} frames", .{
+				nsf.cur_frame,
+			});
+			break :ret max_line_length_unlimited;
+		}
+	};
+	
+	const amount_written = stdout.end - initial_offset;
+	const maybe_still_garbled = max_line_length - amount_written;
+	try stdout.splatByteAll(' ', maybe_still_garbled);
+	try stdout.print("\r", .{});
+	try stdout.flush();
 }
 
 fn nsf_displaysonglengths(stdout: *std.Io.Writer, nsf: *nosefart.struct_nsf_s) !void {
@@ -388,6 +426,9 @@ fn play(
 			else => unreachable,
 		}
 	}
+	
+	try stdout.print("\n", .{});
+	try stdout.flush();
 }
 
 const AudioParams = struct {
@@ -600,6 +641,7 @@ pub fn main(init: std.process.Init) !void {
 		
 		try printControls(stdout);
 		try nsf_printInfo(stdout, nsf);
+		try stdout.flush();
 		
 		var buffer = try init_buffer(init.gpa, audioKind, nsf);
 		defer buffer.destroy(init.gpa);
