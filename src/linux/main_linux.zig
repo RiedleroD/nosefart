@@ -376,7 +376,7 @@ fn play(
 		
 		buffer.pos += buffer.data_size;
 		
-		if (buffer.pos >= buffer.buffer.len) {
+		if (buffer.pos >= (buffer.buffer.len - buffer.data_size)) {
 			if (nsf.cur_frame >= audio_params.starting_frame) { // skipping audio…
 				try nsf_printsonginfo(stdout, nsf, audio_params);
 				const queuesize: u31 = @intCast(stream.GetAudioStreamQueued());

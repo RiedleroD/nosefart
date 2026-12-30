@@ -348,7 +348,7 @@ static void play(char *filename, int track, int doautocalc, int reps,
 
         bufferPos += dataSize;
 
-        if (bufferPos >= buffer + bufferSize) {
+        if (bufferPos >= (buffer + bufferSize - dataSize)) {
             if (frames >= starting_frame) {
                 int queuesize = SDL_GetQueuedAudioSize(1);
                 SDL_QueueAudio(1, buffer, bufferPos - buffer);
