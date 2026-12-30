@@ -491,7 +491,7 @@ pub fn main(init: std.process.Init) !void {
 	var track_set: bool = false;
 	var audioKind: AudioKind = .{
 		.sample_size = .U8,
-		.frequency = 441000,
+		.frequency = 44100,
 	};
 	var speed_multiplier: f32 = 1;
 	var just_print_info: u8 = 0;
