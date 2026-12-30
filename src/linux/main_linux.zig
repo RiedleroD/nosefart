@@ -422,6 +422,61 @@ fn play(
 	try stdout.flush();
 }
 
+const wav_header_s = extern struct {
+	containerstr: [4]u8 = "RIFF".*,
+	filesize: u32,
+	formatstr: [8]u8 = "WAVEfmt ".*,
+	fmtsize: u32,
+	audiofmt: u16 = 1, // PCM
+	channels: u16 = 1,
+	samprate: u32,
+	byterate: u32,
+	blockalign: u16,
+	bitspersample: u16,
+	datastr: [4]u8 = "data".*,
+	datasize: u32,
+};
+fn dump(f: *std.Io.File.Writer, nsf: *nosefart.struct_nsf_s, buffer: *AudioBuffer, audio_params: AudioParams) !void {
+	var size: u32 = 0;
+	
+	_ = nosefart.nsf_playtrack(nsf, nsf.current_song, buffer.kind.frequency, @backingInt(buffer.kind.sample_size));
+	try sync_channels(audio_params.channel_mask, nsf);
+	
+	try f.seekToUnbuffered(@sizeOf(wav_header_s));
+	
+	while (true) {
+		nosefart.nsf_frame(nsf);
+		nosefart.apu_process(buffer.buffer.ptr + buffer.pos, buffer.data_size / buffer.kind.sample_size.bytes());
+		buffer.pos += buffer.data_size;
+		
+		if (buffer.pos >= (buffer.buffer.len - buffer.data_size)) {
+			try f.interface.writeAll(buffer.buffer[0..buffer.pos]);
+			size += buffer.pos;
+			buffer.pos = 0;
+		}
+		
+		if (nsf.cur_frame >= audio_params.limit_frames) {
+			try f.end();
+			break;
+		}
+	}
+	try f.seekToUnbuffered(0);
+	try f.interface.writeStruct(
+		wav_header_s{
+			.filesize = size
+				+ @sizeOf(wav_header_s)
+				- @bitOffsetOf(wav_header_s, "formatstr"),
+			.fmtsize = 16, // TODO: what is this?
+			.samprate = buffer.kind.frequency,
+			.byterate = buffer.kind.bytes_per_second(),
+			.blockalign = buffer.kind.sample_size.bytes(),
+			.bitspersample = @backingInt(buffer.kind.sample_size),
+			.datasize = size,
+		},
+		.little, // TODO: double-check this
+	);
+}
+
 const AudioParams = struct {
 	doautocalc: bool,
 	repetitions: u32,
@@ -635,16 +690,46 @@ pub fn main(init: std.process.Init) !void {
 			nsf.current_song = start_track;
 		}
 		
+		var buffer = try init_buffer(init.gpa, audioKind, nsf);
+		defer buffer.destroy(init.gpa);
+		
 		if (dumpwav) {
-			return; // TODO: wav dumping here
+			// safety limit of 2 minutes
+			if (audio_params.limit_frames == 0) {
+				audio_params.limit_frames = 120 * nsf.playback_rate;
+			}
+			const cwd = std.Io.Dir.cwd();
+			const d = cwd.createDirPathOpen(init.io, dumpwavdir.?, .{}) catch |err| ret: {
+				if (err != error.PathAlreadyExists) {
+					return err;
+				}
+				break :ret try cwd.openDir(init.io, dumpwavdir.?, .{});
+			};
+			defer d.close(init.io);
+			if (track_set) {
+				nsf.num_songs = start_track; // technically supposed to be const but whatever
+			} else {
+				nsf.current_song = 1;
+			}
+			var sevenBuf: [7]u8 = undefined;
+			var kibiBuf: [1024]u8 = undefined;
+			while (nsf.current_song <= nsf.num_songs): (nsf.current_song += 1) {
+				const dumpfilename = try std.mem.print(&sevenBuf, "{d}.wav", .{nsf.current_song});
+				const f = try d.createFile(init.io, dumpfilename, .{});
+				defer f.close(init.io);
+				var fw = f.writer(init.io, &kibiBuf);
+				defer fw.interface.flush() catch {};
+				dump(&fw, nsf, &buffer, audio_params) catch |err| {
+					d.deleteFile(init.io, dumpfilename) catch {};
+					return err;
+				};
+			}
+			return;
 		}
 		
 		try printControls(stdout);
 		try nsf_printInfo(stdout, nsf);
 		try stdout.flush();
-		
-		var buffer = try init_buffer(init.gpa, audioKind, nsf);
-		defer buffer.destroy(init.gpa);
 		
 		const stream = try init_sdl(stderr, audioKind);
 		defer {
