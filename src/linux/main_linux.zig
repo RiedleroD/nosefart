@@ -629,6 +629,12 @@ pub fn main(init: std.process.Init) !void {
 	
 	try printWarranty(stdout);
 	
+	if (audio_params.doautocalc) {
+		try stdout.print("Using song length calculation. Note that this isn't perfectly accurate.\n\n", .{});
+	}
+	
+	try stdout.flush();
+	
 	if (filename) |fp| {
 		// set up NSF
 		nosefart.nsf_init();
