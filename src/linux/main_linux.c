@@ -407,7 +407,7 @@ static void dump(char* filename, char *dumpname, int track) {
         apu_process(bufferPos, dataSize / (bits / 8));
         bufferPos += dataSize;
 
-        if (bufferPos >= buffer + bufferSize) {
+        if (bufferPos >= (buffer + bufferSize - dataSize)) {
             fwrite(buffer, 1, bufferPos - buffer, wavFile);
             size += bufferPos - buffer;
             bufferPos = buffer;
