@@ -392,7 +392,7 @@ fn play(
 				try nsf_printsonginfo(stdout, nsf, audio_params);
 				const queuesize: u31 = @intCast(stream.GetAudioStreamQueued());
 				_ = stream.PutAudioStreamData(buffer.buffer.ptr, buffer.pos);
-				sdl.SDL_Delay(1000 * queuesize / buffer.kind.bytes_per_second() / 4);
+				sdl.SDL_Delay(1000 * queuesize / buffer.kind.bytes_per_second());
 			}
 			
 			buffer.pos = 0;
