@@ -682,12 +682,16 @@ pub fn main(init: std.process.Init) !void {
 		}
 		
 		// determine which track to play
-		if (start_track > nsf.num_songs or start_track == 0) {
-			nsf.current_song = nsf.start_song;
-			try stderr.print("track {d} out of range, playing track {d}\n", .{start_track, nsf.current_song});
-			try stderr.flush();
+		if (track_set) {
+			if (start_track > nsf.num_songs or start_track == 0) {
+				nsf.current_song = nsf.start_song;
+				try stderr.print("track {d} out of range, playing track {d}\n", .{start_track, nsf.current_song});
+				try stderr.flush();
+			} else {
+				nsf.current_song = start_track;
+			}
 		} else {
-			nsf.current_song = start_track;
+			nsf.current_song = nsf.start_song;
 		}
 		
 		var buffer = try init_buffer(init.gpa, audioKind, nsf);
