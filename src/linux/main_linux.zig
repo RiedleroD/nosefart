@@ -706,12 +706,19 @@ pub fn main(init: std.process.Init) !void {
 			if (track_set) {
 				nsf.num_songs = start_track; // technically supposed to be const but whatever
 			} else {
+				start_track = 1;
 				nsf.current_song = 1;
 			}
 			var sevenBuf: [7]u8 = undefined;
 			var kibiBuf: [1024]u8 = undefined;
 			while (nsf.current_song <= nsf.num_songs): (nsf.current_song += 1) {
 				const dumpfilename = try std.mem.print(&sevenBuf, "{d}.wav", .{nsf.current_song});
+				try stdout.print("dumping {s} ({d}/{d})\r", .{
+					dumpfilename,
+					1 + nsf.current_song - start_track,
+					1 + nsf.num_songs - start_track,
+				});
+				try stdout.flush();
 				const f = try d.createFile(init.io, dumpfilename, .{});
 				defer f.close(init.io);
 				var fw = f.writer(init.io, &kibiBuf);
@@ -721,6 +728,9 @@ pub fn main(init: std.process.Init) !void {
 					return err;
 				};
 			}
+			// visually clearing progress messages
+			try stdout.print(&@as(["dumping 255.wav (255/255)".len]u8, @splat(' ')), .{});
+			try stdout.print("\r", .{});
 			return;
 		}
 		
