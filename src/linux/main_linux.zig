@@ -138,6 +138,79 @@ fn setup_term() !std.posix.termios {
 	return thermos;
 }
 
+const UserAction = enum {
+	noop,
+	quit, // quit main loop, no more playing tracks
+	restart, // go to the beginning of current file
+};
+
+/// handles keypresses during playback
+fn nsf_handle_key(
+	ichar: u8,
+	nsf: *nosefart.struct_nsf_s,
+	audio_params: *AudioParams,
+	kind: AudioKind,
+	stdout: *std.Io.Writer,
+) !UserAction {
+	const char = std.ascii.toLower(ichar);
+	
+	return switch (char) {
+		// quit
+		'q', std.ascii.control_code.esc => UserAction.quit,
+		// next track
+		'x' => case: {
+			if (nsf.current_song >= nsf.num_songs) {
+				nsf.current_song = 1;
+			} else {
+				nsf.current_song += 1;
+			}
+			
+			if (audio_params.doautocalc) {
+				audio_params.limit_frames = try autocalc_time(
+					nsf,
+					nsf.current_song,
+					audio_params.repetitions,
+				);
+			}
+			
+			try setup_song(stdout, audio_params, nsf, kind);
+			break :case UserAction.restart;
+		},
+		// prev track
+		'z' => case: {
+			if (nsf.current_song <= 1) {
+				nsf.current_song = nsf.num_songs;
+			} else {
+				nsf.current_song -= 1;
+			}
+			
+			if (audio_params.doautocalc) {
+				audio_params.limit_frames = try autocalc_time(
+					nsf,
+					nsf.current_song,
+					audio_params.repetitions,
+				);
+			}
+			
+			try setup_song(stdout, audio_params, nsf, kind);
+			break :case UserAction.restart;
+		},
+		'\n' => case: {
+			_ = nosefart.nsf_playtrack(nsf, nsf.current_song, kind.frequency, kind.sample_size);
+			try sync_channels(audio_params.channel_mask, nsf);
+			break :case UserAction.noop;
+		},
+		'1'...'6' => |num| case: {
+			const ch = num - '1';
+			const enabled = !audio_params.channel_mask[ch];
+			audio_params.channel_mask[ch] = enabled;
+			_ = nosefart.nsf_setchan(nsf, ch, enabled);
+			break :case UserAction.noop;
+		},
+		else => UserAction.noop,
+	};
+}
+
 const AudioKind = struct {
 	sample_size: u8, // in bit (currently only U8 and S16 are supported)
 	frequency: u31,
@@ -257,7 +330,7 @@ fn play(
 	defer std.posix.tcsetattr(std.posix.STDIN_FILENO, .NOW, thermos) catch {};
 	
 	// main audio loop
-	while (true) {
+	mainloop: while (true) {
 		nosefart.nsf_frame(nsf);
 		frames += 1;
 		
@@ -296,7 +369,21 @@ fn play(
 		switch (readc) {
 			0 => {},
 			1 => {
-				// TODO: key handling here
+				switch (try nsf_handle_key(
+					ckey[0],
+					nsf,
+					audio_params,
+					buffer.kind,
+					stdout,
+				)) {
+					.noop => {},
+					.quit => {
+						break :mainloop;
+					},
+					.restart => {
+						frames = 0;
+					},
+				}
 			},
 			else => unreachable,
 		}
