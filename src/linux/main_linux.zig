@@ -1,5 +1,5 @@
 const std = @import("std");
-const Writer = std.Io.File.Writer;
+const Writer = std.Io.Writer;
 const Clock = std.Io.Clock;
 const mem = std.mem;
 
@@ -37,7 +37,7 @@ const cliparams2 = clap.parseParamsComptime(
 	\\
 );
 
-fn printHelp(stdout: *std.Io.Writer) !void {
+fn printHelp(stdout: *Writer) !void {
 	try stdout.print("Usage: nosefart [OPTIONS] filename\nPlay an NSF (NES Sound Format) file.\n\nOptions:\n", .{});
 	try clap.help(stdout, clap.Help, &cliparams1, .{
 		.description_on_new_line = false,
@@ -53,13 +53,13 @@ fn printHelp(stdout: *std.Io.Writer) !void {
 	try stdout.print("\n\nPlease send bug reports to dev@riedler.wien\n", .{});
 }
 
-fn printWarranty(stdout: *std.Io.Writer) !void {
+fn printWarranty(stdout: *Writer) !void {
 	try stdout.print("\nThis software comes with absolutely no warranty. ", .{});
 	try stdout.print("You may redistribute this\nprogram under the terms of the GPL. ", .{});
 	try stdout.print("(See the file COPYING in the source tree.)\n\n", .{});
 }
 
-fn printControls(stdout: *std.Io.Writer) !void {
+fn printControls(stdout: *Writer) !void {
 	try stdout.print(
 		\\Keys:
 		\\q:        quit
@@ -74,7 +74,7 @@ fn printControls(stdout: *std.Io.Writer) !void {
 }
 
 /// display info about an NSF file
-fn nsf_printInfo(stdout: *std.Io.Writer, nsf: *nosefart.struct_nsf_s) !void {
+fn nsf_printInfo(stdout: *Writer, nsf: *nosefart.struct_nsf_s) !void {
 	try stdout.print(
 		\\NSF Information:
 		\\Song name:       {s}
@@ -93,7 +93,7 @@ fn nsf_printInfo(stdout: *std.Io.Writer, nsf: *nosefart.struct_nsf_s) !void {
 }
 
 /// display info about a song
-fn nsf_printsonginfo(stdout: *std.Io.Writer, nsf: *nosefart.struct_nsf_s, audio_params: *AudioParams) !void {
+fn nsf_printsonginfo(stdout: *Writer, nsf: *nosefart.struct_nsf_s, audio_params: *AudioParams) !void {
 	const curtime = nsf.cur_frame / nsf.playback_rate;
 	const initial_offset = stdout.end;
 	
@@ -138,7 +138,7 @@ fn nsf_printsonginfo(stdout: *std.Io.Writer, nsf: *nosefart.struct_nsf_s, audio_
 	try stdout.flush();
 }
 
-fn nsf_displaysonglengths(stdout: *std.Io.Writer, nsf: *nosefart.struct_nsf_s) !void {
+fn nsf_displaysonglengths(stdout: *Writer, nsf: *nosefart.struct_nsf_s) !void {
 	try stdout.print("Approximated Song Lengths:\n", .{});
 	try stdout.print("intro frames / seconds | loop frames / seconds\n", .{});
 	try stdout.flush();
@@ -183,7 +183,7 @@ fn nsf_handle_key(
 	nsf: *nosefart.struct_nsf_s,
 	audio_params: *AudioParams,
 	kind: AudioKind,
-	stdout: *std.Io.Writer,
+	stdout: *Writer,
 ) !bool {
 	const char = std.ascii.toLower(ichar);
 	
@@ -283,7 +283,7 @@ fn init_buffer(malloc: mem.Allocator, kind: AudioKind, nsf: *nosefart.struct_nsf
 	};
 }
 
-fn init_sdl(stderr: *std.Io.Writer, kind: AudioKind) !*sdl.struct_SDL_AudioStream {
+fn init_sdl(stderr: *Writer, kind: AudioKind) !*sdl.struct_SDL_AudioStream {
 	if(!sdl.SDL_Init(sdl.SDL_INIT_AUDIO)) {
 		try stderr.print("SDL_Init(): {s}\n", .{sdl.SDL_GetError()});
 		defer stderr.flush() catch {};
@@ -335,7 +335,7 @@ fn autocalc_time(nsf: *nosefart.struct_nsf_s, track: u8, repetitions: u32) !u32 
 	return playback_time.*.intro_frames + repetitions * playback_time.*.loop_frames;
 }
 
-fn setup_song(stdout: *std.Io.Writer, audio_params: *AudioParams, nsf: *nosefart.struct_nsf_s, kind: AudioKind) !void {
+fn setup_song(stdout: *Writer, audio_params: *AudioParams, nsf: *nosefart.struct_nsf_s, kind: AudioKind) !void {
 	try nsf_printsonginfo(stdout, nsf, audio_params);
 	if (nosefart.nsf_playtrack(
 		nsf,
@@ -349,7 +349,7 @@ fn setup_song(stdout: *std.Io.Writer, audio_params: *AudioParams, nsf: *nosefart
 }
 
 fn play(
-	stdout: *std.Io.Writer,
+	stdout: *Writer,
 	stream: *sdl.struct_SDL_AudioStream,
 	nsf: *nosefart.struct_nsf_s,
 	buffer: *AudioBuffer,
@@ -433,14 +433,14 @@ const AudioParams = struct {
 pub fn main(init: std.process.Init) !void {
 	// stdout/stderr prep
 	var stdout_buffer: [1024]u8 = undefined;
-	var stdout_writer = Writer.init(
+	var stdout_writer = std.Io.File.Writer.init(
 		std.Io.File.stdout(),
 		init.io,
 		&stdout_buffer
 	);
 	const stdout = &stdout_writer.interface;
 	var stderr_buffer: [1024]u8 = undefined;
-	var stderr_writer = Writer.init(
+	var stderr_writer = std.Io.File.Writer.init(
 		std.Io.File.stderr(),
 		init.io,
 		&stderr_buffer
