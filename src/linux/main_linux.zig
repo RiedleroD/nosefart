@@ -512,7 +512,7 @@ pub fn main(init: std.process.Init) !void {
 				return;
 			},
 			'v' => {
-				try stdout.print(
+				const verstring = std.fmt.comptimePrint(
 					\\nosefart -- NSF player for Linux
 					\\Version {s} Compiled with Zig {s} and {s} {d}.{d} ({s})
 					\\
@@ -529,6 +529,7 @@ pub fn main(init: std.process.Init) !void {
 						nosefart.CC_SELFREPORT,
 					}
 				);
+				try stdout.print(verstring, .{});
 				return;
 			},
 			'1'...'6' => |ch| {
