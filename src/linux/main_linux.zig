@@ -382,10 +382,10 @@ fn play(
 		
 		if (buffer.pos >= buffer.buffer.len) {
 			if (frames >= audio_params.starting_frame) { // skipping audio…
+				try nsf_printsonginfo(stdout, nsf, audio_params);
 				const queuesize: u31 = @intCast(stream.GetAudioStreamQueued());
 				_ = stream.PutAudioStreamData(buffer.buffer.ptr, buffer.pos);
 				sdl.SDL_Delay(1000 * queuesize / (buffer.kind.frequency * buffer.kind.sample_size / 8) / 4);
-				try nsf_printsonginfo(stdout, nsf, audio_params);
 			}
 			
 			buffer.pos = 0;
@@ -399,6 +399,9 @@ fn play(
 		const readc = std.posix.read(std.posix.STDIN_FILENO, &ckey) catch |err| fast: {
 			if (err == error.WouldBlock) { // this just means no input happened
 				break :fast 0;
+			}
+			if (err == error.InputOutput) { // happens on ctrl+C during SDL_Delay
+				return; // no newline nor flush, just flee immediately
 			}
 			return err;
 		};
